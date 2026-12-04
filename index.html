@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Mie Ayam Gang Kenanga</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="frame">
+  <p id="rotate"><b>Mie Ayam Gang Kenanga</b>Putar HP ke posisi landscape buat main.</p>
+  <div id="stage">
+    <div id="alley" aria-hidden="true"></div>
+    <header id="bar">
+      <div id="brand">Mie Ayam Gang Kenanga</div>
+      <div id="tickets" aria-label="Tiket pesanan"></div>
+      <div id="hud"><div id="clock" class="hud-paper"></div><button id="sound" class="control" data-action="mute" aria-label="Suarakan atau senyapkan" aria-pressed="false"><span class="navicon icon-sound" aria-hidden="true"></span></button></div>
+    </header>
+    <nav id="nav" aria-label="Stasiun"></nav>
+    <main id="main"></main>
+    <aside id="ticket" class="ticket" aria-label="Isi pesanan"></aside>
+    <div id="toast" role="status"></div>
+    <div id="drag-ghost" class="sprite"></div>
+    <div id="modal" role="dialog" aria-modal="true" hidden></div>
+  </div>
+</div>
+<script defer src="art.js"></script>
+<script defer src="rules.js"></script>
+<script defer src="app.js"></script>
+</body>
+</html>

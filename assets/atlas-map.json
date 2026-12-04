@@ -1,0 +1,30 @@
+{
+  "ikon-ui.png": {
+    "cell": [512, 512],
+    "rows": [
+      ["pesan", "rebus", "topping"],
+      ["racik", "sajikan", "suara"]
+    ]
+  },
+  "botol-bumbu.png": {
+    "cell": [512, 512],
+    "rows": [
+      ["kecap-manis", "cuka", "saus-tomat"],
+      ["saus-sambal", "merica", null]
+    ]
+  },
+  "mie-dan-topping.png": {
+    "cell": [362, 362],
+    "rows": [
+      ["saringan-kosong", "saringan-mi-keriting", "saringan-mi-kecil", "mangkuk-kosong"],
+      ["mangkuk-mi-keriting", "mangkuk-mi-kecil", "ayam", "pentol"],
+      ["pangsit", "daun-bawang", "mangkuk-kuah", "merica"]
+    ]
+  },
+  "pelanggan.png": {
+    "cell": [724, 724],
+    "rows": [
+      ["pak-rt", "mbak-sari", "dimas"]
+    ]
+  }
+}
