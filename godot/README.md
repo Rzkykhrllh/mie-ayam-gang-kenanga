@@ -1,16 +1,14 @@
 # Mie Ayam Gang Kenanga — Godot
 
-Prototipe stasiun Rebus untuk Godot 4. Buka `project.godot` dengan edisi Standard, lalu tekan F5.
+Prototipe satu shift yang bisa dimainkan di Godot 4.7 Standard. Buka `project.godot`, lalu tekan F5.
 
-Pilih **Mi Keriting** atau **Mi Kecil**, ketuk salah satu dari empat saringan, lalu tekan **Angkat** ketika indikator berada di zona hijau. Mi pindah ke rak mangkuk. Gunakan panah jika ada beberapa mangkuk, lalu pilih **Pakai untuk Pak RT**.
+- **Pesan** — pilih pelanggan dan catat pesanan. Ketuk tab tiket untuk pindah pesanan.
+- **Rebus** — seret mi ke saringan kosong. Saat masuk zona hijau, seret saringan ke mangkuk kosong di loyang. Pilih mangkuk terisi dan pakai untuk tiket aktif.
+- **Isian & Bumbu** — seret isian atau botol ke mangkuk. Bisa juga ketuk bahan. **Urungkan** membatalkan bahan terakhir.
+- **Sajikan** — pilih cara penyajian kuah, lalu kirim pesanan untuk melihat skor dan tip.
 
-Shift disimpan di perangkat. **Lanjut** mengembalikan saringan, mangkuk, dan waktu rebusan. **Ulangi** membuka konfirmasi sebelum mereset shift.
+Game menyimpan shift di perangkat. **Lanjut** mengembalikan tiket, isi mangkuk, timer, dan stasiun yang dipilih. **Ulangi** membuka konfirmasi sebelum mereset shift.
 
-## Edit dan tes
+## Verifikasi lokal
 
-- Timeline angkat dan tiris ada di `AnimationPlayer` dalam `rebus.tscn`.
-- Timer, saringan, dan stok mangkuk ada di `shift.gd`.
-- Buka stasiun tanpa menjalankan editor dengan `godot --path .`.
-- Setelah impor awal, jalankan tes dengan `godot --headless --path . --script tests/rebus_smoke.gd`.
-
-Untuk memasang di Android, siapkan export templates Godot, SDK Android, dan export preset. Prototipe ini bisa dijalankan langsung di Mac lewat editor.
+Setelah project diimpor, jalankan `godot --headless --path . --script tests/kitchen_smoke.gd` untuk menguji alur keempat stasiun, save, dan skor. Gunakan `tests/rebus_smoke.gd` untuk tes saringan dan loyang.

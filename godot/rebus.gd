@@ -1,25 +1,47 @@
 extends Node2D
 
-const WARUNG := preload("res://assets/warung-background.png")
-const COOKER := preload("res://assets/bak-rebus.png")
+signal bowl_assigned
+
+const CART := preload("res://cart_view.gd")
+const VAT := preload("res://assets/gerobak/bak-rebus.webp")
+const TRAY := preload("res://assets/gerobak/loyang-mangkuk.webp")
+const COOK_STATION := preload("res://assets/meja-rebus.png")
 const FOOD := preload("res://assets/mie-dan-topping.png")
+const NOODLE_ICONS := preload("res://assets/ikon-jenis-mi.png")
 const ICONS := preload("res://assets/ikon-ui.png")
 const INK := Color("#3a2115")
 const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
-const SPOTS := [Vector2(263, 277), Vector2(535, 277), Vector2(263, 410), Vector2(535, 410)]
-const BOWL_DEST := Vector2(843, 387)
+# Ground points are calibrated to the water and wooden tray in meja-rebus.png.
+const CART_BASKETS := [Vector2(0.325, 0.62), Vector2(0.475, 0.62), Vector2(0.315, 0.77), Vector2(0.485, 0.77)]
+const CART_BOWLS := [Vector2(0.695, 0.64), Vector2(0.825, 0.64), Vector2(0.695, 0.79), Vector2(0.835, 0.79)]
+const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
+const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
+const NOODLE_PILES := [Rect2(72, 608, 112, 77), Rect2(197, 607, 114, 77)]
+# Cart mode: the noodle piles rest on the lower shelf's top surface. The bundle of thin
+# noodles is drawn rotated so it lies along the shelf instead of standing on one end.
+const PILE_SIZE := 166.0
+const PILE_X := [0.30, 0.58]
+const PILE_TILT := [0.0, 20.0]
+# Distance from the art's centre to its lowest painted pixel, as a share of its size,
+# measured from ikon-jenis-mi.png (after the tilt for the thin noodles).
+const PILE_FOOT := [0.361, 0.225]
 
 var shift := RebusShift.new()
+var embedded := false
 var picked_kind := "Keriting"
 var picked_pot := -1
 var selected_bowl := -1
+var tray_buttons: Array[Button] = []
 var checkpoint_elapsed := 0.0
 var notice_left := 0.0
 var lift_running := false
 var pending_bowl_id := -1
+var drag_kind := ""
+var dragged_pot := -1
+var drag_ratio := 0.0
 var backgrounded := false
 var save_path := RebusSaveSlot.PATH
 var slot_buttons: Array[Button] = []
@@ -32,14 +54,13 @@ var count_label: Label
 var bowl_state: Label
 var ticket_state: Label
 var lift_button: Button
-var previous_bowl: Button
-var next_bowl: Button
 var use_bowl: Button
 var resume_panel: Control
 var reset_dialog: ConfirmationDialog
 var cream_style := StyleBoxFlat.new()
 var dark_style := StyleBoxFlat.new()
 var stripe_style := StyleBoxFlat.new()
+var over_style := StyleBoxFlat.new()
 
 @onready var lift_rig: Node2D = $LiftRig
 @onready var lift_sprite: Sprite2D = $LiftRig/Basket
@@ -55,62 +76,91 @@ func _ready() -> void:
 	cream_style = make_panel(PAPER, INK, 3, 16)
 	dark_style = make_panel(GREEN, INK, 3, 14)
 	stripe_style = make_panel(Color("#ffdc76"), Color("#e2ae50"), 1, 11)
+	over_style = make_panel(Color("#f2b7a0"), RED, 2, 11)
 	var ui := Control.new()
 	ui.theme = theme
 	add_child(ui)
-	add_label(ui, "Mie Ayam Gang Kenanga", Rect2(30, 13, 390, 39), 25, INK)
-	add_label(ui, "Rebus Mi", Rect2(45, 108, 200, 45), 28, PAPER)
-	add_label(ui, "PAK RT", Rect2(978, 118, 252, 59), 35, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	add_label(ui, "MI", Rect2(1017, 195, 178, 28), 17, INK)
-	add_label(ui, "Keriting", Rect2(1017, 219, 190, 36), 26, INK)
-	add_label(ui, "TOPPING", Rect2(1017, 286, 176, 24), 16, INK)
-	add_label(ui, "Ayam · 2 pangsit", Rect2(1017, 308, 186, 32), 19, INK)
-	add_label(ui, "RACIKAN", Rect2(1017, 363, 175, 24), 16, INK)
-	add_label(ui, "Merica ringan", Rect2(1017, 385, 186, 31), 20, INK)
-	add_label(ui, "KUAH", Rect2(1017, 440, 177, 24), 16, INK)
-	add_label(ui, "Pisah", Rect2(1017, 462, 186, 31), 20, INK)
-	ticket_state = add_label(ui, "Belum ada mangkuk", Rect2(996, 538, 218, 80), 18, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
-	ticket_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	add_label(ui, "Mangkuk Mi", Rect2(737, 260, 214, 40), 22, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	count_label = add_label(ui, "0 siap dipakai", Rect2(738, 307, 212, 28), 17, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
-	bowl_state = add_label(ui, "Angkat mi untuk isi mangkuk.", Rect2(751, 435, 194, 75), 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	bowl_state.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if not embedded:
+		add_label(ui, "Mie Ayam Gang Kenanga", Rect2(30, 13, 390, 39), 25, INK)
+		add_label(ui, "Rebus Mi", Rect2(45, 108, 200, 45), 28, PAPER)
+	if not embedded:
+		add_label(ui, "PAK RT", Rect2(978, 118, 252, 59), 35, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		add_label(ui, "MI", Rect2(1017, 195, 178, 28), 17, INK)
+		add_label(ui, "Keriting", Rect2(1017, 219, 190, 36), 26, INK)
+		add_label(ui, "TOPPING", Rect2(1017, 286, 176, 24), 16, INK)
+		add_label(ui, "Ayam · 2 pangsit", Rect2(1017, 308, 186, 32), 19, INK)
+		add_label(ui, "RACIKAN", Rect2(1017, 363, 175, 24), 16, INK)
+		add_label(ui, "Merica ringan", Rect2(1017, 385, 186, 31), 20, INK)
+		add_label(ui, "KUAH", Rect2(1017, 440, 177, 24), 16, INK)
+		add_label(ui, "Pisah", Rect2(1017, 462, 186, 31), 20, INK)
+		ticket_state = add_label(ui, "Belum ada mangkuk", Rect2(996, 538, 218, 80), 18, GREEN, HORIZONTAL_ALIGNMENT_CENTER, true)
+	if embedded:
+		count_label = add_label(ui, "", Rect2(24, 905, 435, 28), 18, INK)
+		bowl_state = add_label(ui, "", Rect2(470, 905, 370, 28), 18, INK)
+	else:
+		add_label(ui, "Loyang Mangkuk", Rect2(728, 254, 239, 39), 20, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+		count_label = add_label(ui, "Mangkuk kosong", Rect2(734, 298, 227, 28), 16, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		bowl_state = add_label(ui, "", Rect2(735, 588, 230, 34), 15, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	for index in RebusShift.SLOT_COUNT:
-		var spot: Vector2 = SPOTS[index]
-		var slot := add_button(ui, "", Rect2(spot - Vector2(103, 65), Vector2(206, 136)), Color.TRANSPARENT, Callable(self, "_pick_pot").bind(index))
+		var art := basket_rect(index)
+		var target := art.grow(-20) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
+		var slot := add_button(ui, "", target, Color.TRANSPARENT, Callable(self, "_pick_pot").bind(index))
 		slot.tooltip_text = "Saringan %d" % (index + 1)
+		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
 		slot_buttons.append(slot)
-		var caption := add_label(ui, "", Rect2(spot + Vector2(-89, 45), Vector2(178, 25)), 15, INK, HORIZONTAL_ALIGNMENT_CENTER)
-		slot_labels.append(caption)
+		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, INK, HORIZONTAL_ALIGNMENT_CENTER))
 	for index in RebusShift.KINDS.size():
 		var kind: String = RebusShift.KINDS[index]
-		var button := add_button(ui, "Mi " + kind, Rect2(40 + index * 193, 628, 178, 53), PAPER, Callable(self, "_pick_kind").bind(kind))
+		var button := add_button(ui, "", noodle_pile_rect(index), Color.TRANSPARENT, Callable(self, "_pick_kind").bind(kind))
+		button.tooltip_text = "Mi " + kind
+		if embedded:
+			add_label(ui, kind, pile_tag_rect(index), 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		button.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		button.toggle_mode = true
+		# The visible source is the noodle pile on the board. The button only handles input.
+		for style in ["normal", "hover", "pressed", "hover_pressed"]:
+			button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+		button.set_drag_forwarding(Callable(self, "_begin_noodle_drag").bind(index), Callable(), Callable())
 		noodle_buttons.append(button)
-	lift_button = add_button(ui, "Angkat", Rect2(523, 628, 173, 53), RED, _lift, PAPER)
-	previous_bowl = add_button(ui, "‹", Rect2(757, 523, 44, 45), PAPER, Callable(self, "_cycle_bowl").bind(-1))
-	next_bowl = add_button(ui, "›", Rect2(885, 523, 44, 45), PAPER, Callable(self, "_cycle_bowl").bind(1))
-	use_bowl = add_button(ui, "Pakai untuk Pak RT", Rect2(746, 578, 198, 46), GREEN, _assign_selected, PAPER)
-	add_button(ui, "Ulangi", Rect2(1127, 15, 111, 37), PAPER, _ask_reset)
-	hint = add_label(ui, "", Rect2(49, 573, 656, 43), 17, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		add_noodle_icon(button, index == 0)
+	lift_button = add_button(ui, "Angkat", Rect2(842, 398, 136, 60) if embedded else Rect2(573, 640, 123, 42), PAPER, _lift)
+	lift_button.add_theme_font_size_override("font_size", 23 if embedded else 16)
+	for slot_index in RebusShift.TRAY_CAPACITY:
+		var bowl_button := add_button(ui, "", bowl_rect(slot_index).grow(-4), Color.TRANSPARENT, Callable(self, "_select_bowl").bind(slot_index))
+		bowl_button.set_drag_forwarding(Callable(), Callable(self, "_can_drop_basket").bind(slot_index), Callable(self, "_drop_basket").bind(slot_index))
+		tray_buttons.append(bowl_button)
+		if embedded:
+			var tag := bowl_number_rect(slot_index)
+			add_label(ui, str(slot_index + 1), tag, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	use_bowl = add_button(ui, "Pakai untuk Pak RT", Rect2(988, 398, 214, 60) if embedded else Rect2(746, 626, 208, 45), GREEN, _assign_selected, PAPER)
+	use_bowl.add_theme_font_size_override("font_size", 23 if embedded else 16)
+	if not embedded:
+		add_button(ui, "Ulangi", Rect2(1127, 15, 111, 37), PAPER, _ask_reset)
+	hint = add_label(ui, "", Rect2(24, 882, 800, 26) if embedded else Rect2(352, 635, 195, 44), 18 if embedded else 15, INK, HORIZONTAL_ALIGNMENT_LEFT if embedded else HORIZONTAL_ALIGNMENT_CENTER, true)
+	if embedded:
+		# The kitchen shows guidance through its notices; the scene keeps only the buttons.
+		for label in [hint, count_label, bowl_state]:
+			label.visible = false
 	reset_dialog = ConfirmationDialog.new()
 	reset_dialog.title = "Mulai ulang"
 	reset_dialog.dialog_text = "Mulai rebusan baru? Mangkuk dan timer shift ini akan direset."
 	reset_dialog.confirmed.connect(_restart)
 	add_child(reset_dialog)
-	recovered = RebusSaveSlot.load_shift(save_path)
-	if not recovered.is_empty():
-		_make_resume_panel()
+	if not embedded:
+		recovered = RebusSaveSlot.load_shift(save_path)
+		if not recovered.is_empty():
+			_make_resume_panel()
 	sync()
 
 func _process(delta: float) -> void:
-	if backgrounded or is_instance_valid(resume_panel):
+	if backgrounded or is_instance_valid(resume_panel) or (embedded and not is_visible_in_tree()):
 		return
-	shift.advance(delta)
-	checkpoint_elapsed += delta
-	if checkpoint_elapsed >= 1.0 and shift.pots.any(func(pot: Dictionary) -> bool: return not pot.is_empty()):
-		checkpoint_elapsed = 0.0
-		_save()
+	if not embedded:
+		shift.advance(delta)
+		checkpoint_elapsed += delta
+		if checkpoint_elapsed >= 1.0 and shift.pots.any(func(pot: Dictionary) -> bool: return not pot.is_empty()):
+			checkpoint_elapsed = 0.0
+			_save()
 	if notice_left > 0.0:
 		notice_left -= delta
 	sync()
@@ -118,11 +168,16 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		backgrounded = true
-		if is_node_ready() and not is_instance_valid(resume_panel):
+		if not embedded and is_node_ready() and not is_instance_valid(resume_panel):
 			_save_if_started()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
 		backgrounded = false
-	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+	elif what == NOTIFICATION_DRAG_END:
+		drag_kind = ""
+		dragged_pot = -1
+		drag_ratio = 0.0
+		sync()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and not embedded and is_node_ready():
 		if not is_instance_valid(resume_panel):
 			_save_if_started()
 
@@ -134,17 +189,19 @@ func make_panel(color: Color, border: Color, width: int, radius: int) -> StyleBo
 	panel.set_corner_radius_all(radius)
 	return panel
 
-func add_label(parent: Node, text: String, box: Rect2, font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT) -> Label:
+func add_label(parent: Node, text: String, box: Rect2, font_size: int, color: Color, align := HORIZONTAL_ALIGNMENT_LEFT, wrap := false) -> Label:
 	var label := Label.new()
-	label.text = text
-	label.position = box.position
-	label.size = box.size
 	label.add_theme_font_size_override("font_size", font_size)
 	label.add_theme_color_override("font_color", color)
 	label.horizontal_alignment = align
 	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART if wrap else TextServer.AUTOWRAP_OFF
+	label.clip_text = true
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(label)
+	label.position = box.position
+	label.size = box.size
+	label.text = text
 	return label
 
 func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Callable, ink := INK) -> Button:
@@ -168,81 +225,271 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	parent.add_child(button)
 	return button
 
+func basket_rect(index: int) -> Rect2:
+	if embedded:
+		var pos: Vector2 = CART_BASKETS[index]
+		return CART.prop_box(pos.x, pos.y, 0.14, 0.14 * CART.WIDTH / CART.COOK_HEIGHT)
+	var dimensions := Vector2(149, 99) if index < 2 else Vector2(161, 108)
+	var center: Vector2 = SPOTS[index]
+	return Rect2(center - dimensions * 0.5, dimensions)
+
+func bowl_rect(index: int) -> Rect2:
+	if embedded:
+		var pos: Vector2 = CART_BOWLS[index]
+		return CART.prop_box(pos.x, pos.y, 0.12, 0.12 * CART.WIDTH / CART.COOK_HEIGHT)
+	var dimensions := Vector2(99, 78) if index < 2 else Vector2(110, 89)
+	var center: Vector2 = TRAY_SLOTS[index]
+	return Rect2(center - dimensions * 0.5, dimensions)
+
+func basket_flipped(index: int) -> bool:
+	return not embedded and (index == 1 or index == 2)
+
+func bowl_number_rect(index: int) -> Rect2:
+	var center := bowl_rect(index).get_center()
+	if embedded:
+		return Rect2(center.x - 17, center.y + 34, 34, 32)
+	return Rect2(center.x - 13, center.y + 38, 26, 24)
+
+func status_rect(index: int) -> Rect2:
+	if embedded:
+		var center := basket_rect(index).get_center()
+		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 132.0
+		return Rect2(center.x - width * 0.5, center.y + 52, width, 30)
+	var x := 62.0 if index % 2 == 0 else 609.0
+	return Rect2(x, SPOTS[index].y + 11, 84, 24)
+
+func noodle_icon_texture(curly: bool) -> AtlasTexture:
+	var half_width := NOODLE_ICONS.get_width() * 0.5
+	var texture := AtlasTexture.new()
+	texture.atlas = NOODLE_ICONS
+	texture.region = Rect2(0.0 if curly else half_width, 0.0, half_width, NOODLE_ICONS.get_height())
+	texture.filter_clip = true
+	return texture
+
+func noodle_pile_rect(index: int) -> Rect2:
+	if embedded:
+		var shelf_y := CART.TOP + CART.COOK_HEIGHT * 0.485 - CART.SHELF_TOP * 0.45
+		var center := Vector2(CART.WIDTH * float(PILE_X[index]), shelf_y - float(PILE_FOOT[index]) * PILE_SIZE)
+		return Rect2(center - Vector2.ONE * PILE_SIZE * 0.5, Vector2.ONE * PILE_SIZE)
+	return NOODLE_PILES[index]
+
+func pile_tag_rect(index: int) -> Rect2:
+	var center_x := noodle_pile_rect(index).get_center().x
+	return Rect2(center_x - 56, CART.TOP + CART.COOK_HEIGHT * 0.485 + 7, 112, 32)
+
+func add_noodle_icon(button: Button, curly: bool) -> void:
+	var icon := TextureRect.new()
+	icon.texture = noodle_icon_texture(curly)
+	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	icon.stretch_mode = TextureRect.STRETCH_SCALE
+	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	icon.size = button.size
+	if embedded:
+		icon.pivot_offset = button.size * 0.5
+		icon.rotation_degrees = PILE_TILT[0 if curly else 1]
+	button.add_child(icon)
+
+func _drag_image(texture: Texture2D, extent: float) -> Control:
+	var preview := Control.new()
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var image := TextureRect.new()
+	image.texture = texture
+	image.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	image.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	image.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	image.position = Vector2(-extent * 0.5, -extent * 0.72)
+	image.size = Vector2.ONE * extent
+	preview.add_child(image)
+	return preview
+
+func _begin_noodle_drag(_position: Vector2, index: int) -> Variant:
+	if lift_running or is_instance_valid(resume_panel):
+		return null
+	var kind: String = RebusShift.KINDS[index]
+	picked_kind = kind
+	drag_kind = "noodle"
+	noodle_buttons[index].set_drag_preview(_drag_image(noodle_icon_texture(index == 0), 93))
+	sync()
+	return {"drag": "noodle", "kind": kind}
+
+func _can_drop_noodle(_position: Vector2, data: Variant, index: int) -> bool:
+	return drag_kind == "noodle" and not lift_running and data is Dictionary and data.get("drag") == "noodle" and RebusShift.KINDS.has(data.get("kind")) and shift.pots[index].is_empty()
+
+func _drop_noodle(position: Vector2, data: Variant, index: int) -> void:
+	if _can_drop_noodle(position, data, index):
+		_pick_kind(data["kind"])
+		_pick_pot(index)
+
+func _begin_basket_drag(_position: Vector2, index: int) -> Variant:
+	if lift_running or is_instance_valid(resume_panel) or shift.pots[index].is_empty():
+		return null
+	if shift.free_tray_slot() < 0:
+		show_notice("Pilih mangkuk di loyang.")
+		return null
+	drag_kind = "basket"
+	dragged_pot = index
+	drag_ratio = shift.ratio(index)
+	slot_buttons[index].set_drag_preview(_drag_image(atlas(cell_for(shift.pots[index]["kind"], true)), 133))
+	sync()
+	return {"drag": "basket", "pot": index}
+
+func _can_drop_basket(_position: Vector2, data: Variant, slot: int) -> bool:
+	return drag_kind == "basket" and not lift_running and dragged_pot >= 0 and data is Dictionary and data.get("drag") == "basket" and int(data.get("pot", -1)) == dragged_pot and shift.bowl_at(slot).is_empty()
+
+func _drop_basket(position: Vector2, data: Variant, slot: int) -> void:
+	if _can_drop_basket(position, data, slot):
+		picked_pot = dragged_pot
+		_lift(slot, drag_ratio)
+
 func sync() -> void:
 	if not is_instance_valid(lift_button):
 		return
 	for index in slot_labels.size():
 		var pot := shift.pots[index]
 		if pot.is_empty():
-			slot_labels[index].text = "+ Isi mi"
+			slot_buttons[index].mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+			slot_buttons[index].tooltip_text = "Saringan %d" % (index + 1)
+			slot_labels[index].text = "Taruh mi" if drag_kind == "noodle" else (str(index + 1) if embedded else "+ Isi")
+			if embedded:
+				slot_labels[index].position = status_rect(index).position
+				slot_labels[index].size = status_rect(index).size
 		else:
 			var amount := shift.ratio(index)
 			var status := "Rebus" if amount < RebusShift.READY_AT else ("Siap angkat" if amount <= RebusShift.OVER_AT else "Kelewat")
-			slot_labels[index].text = "%s · %s" % [pot["kind"], status]
+			slot_labels[index].text = "Diangkat" if index == dragged_pot else ("Siap" if embedded and status == "Siap angkat" else status)
+			if embedded:
+				slot_labels[index].position = status_rect(index).position
+				slot_labels[index].size = status_rect(index).size
+			slot_buttons[index].mouse_default_cursor_shape = Control.CURSOR_DRAG
+			slot_buttons[index].tooltip_text = "Mi " + str(pot["kind"])
 		slot_buttons[index].disabled = lift_running or is_instance_valid(resume_panel)
 	for index in noodle_buttons.size():
 		noodle_buttons[index].set_pressed_no_signal(picked_kind == RebusShift.KINDS[index])
 	lift_button.disabled = lift_running or picked_pot < 0 or is_instance_valid(resume_panel)
-	var choices := ready_stock()
-	if choices.is_empty():
+	if embedded:
+		lift_button.visible = picked_pot >= 0
+	if selected_bowl < 0 or visible_bowl_at(selected_bowl).is_empty():
 		selected_bowl = -1
-	else:
-		selected_bowl = clampi(selected_bowl, 0, choices.size() - 1)
-	previous_bowl.disabled = choices.size() < 2
-	next_bowl.disabled = choices.size() < 2
-	use_bowl.disabled = choices.is_empty() or not shift.assigned.is_empty() or lift_running
-	count_label.text = "%d siap dipakai" % choices.size()
+		for slot in RebusShift.TRAY_CAPACITY:
+			if not visible_bowl_at(slot).is_empty():
+				selected_bowl = slot
+				break
+	var occupied := 0
+	for slot in RebusShift.TRAY_CAPACITY:
+		var bowl := visible_bowl_at(slot)
+		tray_buttons[slot].disabled = (bowl.is_empty() and drag_kind != "basket") or lift_running
+		tray_buttons[slot].tooltip_text = "Mangkuk kosong" if bowl.is_empty() else "Mi %s · %s" % [bowl["kind"], shift.status(bowl["ratio"])]
+		if not bowl.is_empty():
+			occupied += 1
+	use_bowl.visible = selected_bowl >= 0 and shift.assigned.is_empty()
+	use_bowl.disabled = lift_running
+	if embedded:
+		use_bowl.visible = use_bowl.visible and (shift as KitchenShift).active_order >= 0
+		use_bowl.text = "Pakai Mangkuk"
+	var queued: int = ready_stock().size() - occupied
+	count_label.text = "%d / %d mangkuk terisi" % [occupied, RebusShift.TRAY_CAPACITY]
+	if queued > 0:
+		count_label.text += " · %d cadangan" % queued
 	if selected_bowl >= 0:
-		var bowl: Dictionary = choices[selected_bowl]
-		bowl_state.text = "Mi %s\n%s" % [bowl["kind"], shift.status(bowl["ratio"])]
+		var bowl := visible_bowl_at(selected_bowl)
+		bowl_state.text = "Mi %s · %s" % [bowl["kind"], shift.status(bowl["ratio"])]
 	else:
-		bowl_state.text = "Angkat mi untuk isi mangkuk."
-	if shift.assigned.is_empty():
-		ticket_state.text = "Belum ada mangkuk"
-	else:
-		ticket_state.text = "Siap topping\nMi %s · %s" % [shift.assigned["kind"], shift.status(shift.assigned["ratio"])]
+		bowl_state.text = "" if embedded else "Seret saringan ke mangkuk."
+	if is_instance_valid(ticket_state):
+		ticket_state.text = "Belum ada mangkuk" if shift.assigned.is_empty() else "Siap topping
+Mi %s · %s" % [shift.assigned["kind"], shift.status(shift.assigned["ratio"])]
 	if notice_left <= 0.0:
-		hint.text = "Pilih jenis mi, lalu ketuk saringan kosong."
-		if picked_pot >= 0:
-			hint.text = "Bidik zona hijau, lalu tekan Angkat."
+		hint.text = "Seret mi ke saringan kosong."
+		if shift.free_tray_slot() < 0:
+			hint.text = "Loyang sudah penuh."
+		elif drag_kind == "basket" or picked_pot >= 0:
+			hint.text = "Angkat saat matang."
 	queue_redraw()
 
 func _draw() -> void:
-	draw_texture_rect(WARUNG, Rect2(0, 64, 1280, 656), false)
-	draw_rect(Rect2(0, 0, 1280, 66), Color("#a95d36"))
-	draw_rect(Rect2(0, 63, 1280, 3), INK)
-	draw_style_box(cream_style, Rect2(14, 9, 354, 49))
-	draw_style_box(dark_style, Rect2(29, 106, 175, 50))
-	draw_texture_rect_region(ICONS, Rect2(211, 94, 70, 70), Rect2(512, 0, 512, 512))
-	draw_texture_rect(COOKER, Rect2(34, 143, 703, 416), false)
-	draw_style_box(cream_style, Rect2(25, 571, 691, 47))
-	draw_style_box(cream_style, Rect2(729, 250, 232, 388))
-	draw_style_box(cream_style, Rect2(976, 106, 259, 554))
-	draw_style_box(stripe_style, Rect2(1005, 189, 202, 70))
-	for line_y in [180, 271, 348, 425, 503]:
-		for point_x in range(1004, 1203, 11):
-			draw_line(Vector2(point_x, line_y), Vector2(point_x + 6, line_y), Color("#ab8057"), 2)
+	if embedded:
+		CART.draw_scene(self, CART.REBUS)
+		CART.draw_shelves(self, CART.REBUS)
+		draw_texture_rect(VAT, CART.contained(VAT, CART.prop_box(0.40, 0.72, 0.42, 0.43)), false)
+		draw_texture_rect(TRAY, CART.contained(TRAY, CART.prop_box(0.76, 0.72, 0.28, 0.43)), false)
+		for index in NOODLE_PILES.size():
+			var pile := noodle_pile_rect(index)
+			var foot := CART.TOP + CART.COOK_HEIGHT * 0.485 - CART.SHELF_TOP * 0.45
+			draw_ground_oval(Vector2(pile.get_center().x, foot), Vector2(60, 7), Color("#4d2a1366"))
+			draw_ground_oval(Vector2(pile.get_center().x, foot), Vector2(38, 4), Color("#3a1f0e55"))
+			draw_style_box(cream_style, pile_tag_rect(index))
+	else:
+		draw_texture_rect(COOK_STATION, Rect2(0, 64, 1280, 656), false)
+		draw_rect(Rect2(0, 0, 1280, 66), Color("#a95d36"))
+		draw_rect(Rect2(0, 63, 1280, 3), INK)
+		draw_style_box(cream_style, Rect2(14, 9, 354, 49))
+	if not embedded:
+		draw_style_box(dark_style, Rect2(29, 106, 175, 50))
+		draw_texture_rect_region(ICONS, Rect2(211, 94, 70, 70), Rect2(512, 0, 512, 512))
+		for index in NOODLE_PILES.size():
+			var pile := noodle_pile_rect(index)
+			draw_ground_oval(pile.get_center() + Vector2(0, 32 if embedded else 22), Vector2(37, 8), Color(0.31, 0.18, 0.09, 0.20))
+		draw_style_box(cream_style, Rect2(342, 616 if embedded else 628, 215, 51 if embedded else 57))
+		draw_style_box(dark_style, Rect2(728, 254, 239, 39))
+		draw_style_box(cream_style, Rect2(729, 298, 242, 28))
+		draw_style_box(cream_style, Rect2(976, 106, 259, 554))
+		draw_style_box(stripe_style, Rect2(1005, 189, 202, 70))
+		for line_y in [180, 271, 348, 425, 503]:
+			for point_x in range(1004, 1203, 11):
+				draw_line(Vector2(point_x, line_y), Vector2(point_x + 6, line_y), Color("#ab8057"), 2)
 	for index in RebusShift.SLOT_COUNT:
-		var spot: Vector2 = SPOTS[index]
+		var art := basket_rect(index)
 		var pot := shift.pots[index]
-		if picked_pot == index and not pot.is_empty():
-			draw_arc(spot + Vector2(0, 9), 71, 0, TAU, 48, Color("#faed85"), 4.0, true)
-		var slot := Rect2(spot - Vector2(76, 86), Vector2(152, 152))
-		draw_food(cell_for(pot.get("kind", ""), true), slot, index % 2 == 1)
-		draw_style_box(cream_style, Rect2(spot + Vector2(-90, 43), Vector2(180, 30)))
+		var flipped := basket_flipped(index)
+		var foot := art.get_center() + Vector2((-0.087 if flipped else 0.087) * art.size.x, art.size.y * 0.36)
+		if drag_kind == "noodle" and pot.is_empty():
+			draw_ground_oval(foot, Vector2(52, 22), Color(1, 0.87, 0.41, 0.23))
+			draw_ground_oval(foot, Vector2(52, 22), Color("#fff0a1"), false)
+		if index != dragged_pot:
+			draw_ground_oval(foot, Vector2(art.size.x * 0.33, art.size.y * 0.12), Color(0.12, 0.27, 0.34, 0.42))
+			if picked_pot == index and not pot.is_empty():
+				draw_ground_oval(foot, Vector2(art.size.x * 0.36, art.size.y * 0.17), Color("#faed85"), false)
+			draw_food(cell_for(pot.get("kind", ""), true), art, flipped)
+	# Status capsules go on top of every basket so the front row never hides the back row's timer.
+	for index in RebusShift.SLOT_COUNT:
+		var pot := shift.pots[index]
+		var capsule := status_rect(index)
+		if embedded and not pot.is_empty():
+			capsule.size.y += 14
+		draw_style_box(_status_style(index), capsule)
 		if not pot.is_empty():
-			var progress := shift.ratio(index)
-			var bar := Rect2(spot + Vector2(-75, 76), Vector2(150, 8))
+			var progress := drag_ratio if index == dragged_pot else shift.ratio(index)
+			var bar := Rect2(capsule.position + Vector2(10, 31 if embedded else 29), Vector2(capsule.size.x - 20, 7))
 			draw_rect(bar, Color("#e5cc9d"))
-			draw_rect(Rect2(bar.position, Vector2(150 * clampf(progress / 1.5, 0.0, 1.0), 8)), Color("#9a641d"))
-			draw_rect(Rect2(bar.position + Vector2(83, 0), Vector2(40, 8)), Color("#6e9945"))
-			var cursor := bar.position.x + 150 * clampf(progress / 1.5, 0.0, 1.0)
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(progress / 1.5, 0.0, 1.0), bar.size.y)), Color("#9a641d"))
+			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.READY_AT / 1.5, 0), Vector2(bar.size.x * (RebusShift.OVER_AT - RebusShift.READY_AT) / 1.5, bar.size.y)), Color("#6e9945"))
+			var cursor := bar.position.x + bar.size.x * clampf(progress / 1.5, 0.0, 1.0)
 			draw_line(Vector2(cursor, bar.position.y - 2), Vector2(cursor, bar.end.y + 2), INK, 3)
-	var choices := ready_stock()
-	var preview_cell := Vector2i(3, 0)
-	if selected_bowl >= 0 and selected_bowl < choices.size():
-		preview_cell = cell_for(choices[selected_bowl]["kind"], false)
-	draw_food(preview_cell, Rect2(751, 322, 178, 132), false)
+	for slot in RebusShift.TRAY_CAPACITY:
+		var art := bowl_rect(slot)
+		var foot := art.get_center() + Vector2(0, art.size.y * 0.37)
+		var bowl := visible_bowl_at(slot)
+		draw_ground_oval(foot + Vector2(4, 1), Vector2(art.size.x * 0.33, 9), Color(0.32, 0.15, 0.05, 0.29))
+		if slot == selected_bowl or (drag_kind == "basket" and bowl.is_empty()):
+			draw_ground_oval(foot, Vector2(art.size.x * 0.44, 16), Color("#fff0a1"), false)
+		var preview_cell := Vector2i(3, 0) if bowl.is_empty() else cell_for(bowl["kind"], false)
+		draw_food(preview_cell, art, false)
+		if embedded:
+			draw_style_box(cream_style, bowl_number_rect(slot))
+
+func _status_style(index: int) -> StyleBoxFlat:
+	var pot := shift.pots[index]
+	if not embedded or pot.is_empty() or index == dragged_pot:
+		return cream_style
+	var amount := shift.ratio(index)
+	if amount > RebusShift.OVER_AT:
+		return over_style
+	return stripe_style if amount >= RebusShift.READY_AT else cream_style
+
+func draw_ground_oval(center: Vector2, radii: Vector2, color: Color, filled := true) -> void:
+	draw_set_transform(center, 0, Vector2(1, radii.y / radii.x))
+	draw_circle(Vector2.ZERO, radii.x, color, filled, -1.0 if filled else 3.0, true)
+	draw_set_transform(Vector2.ZERO)
 
 func cell_for(kind: String, basket: bool) -> Vector2i:
 	if basket:
@@ -267,6 +514,10 @@ func atlas(cell: Vector2i) -> AtlasTexture:
 func ready_stock() -> Array[Dictionary]:
 	return shift.stock.filter(func(bowl: Dictionary) -> bool: return int(bowl["id"]) != pending_bowl_id)
 
+func visible_bowl_at(slot: int) -> Dictionary:
+	var bowl := shift.bowl_at(slot)
+	return {} if int(bowl.get("id", -1)) == pending_bowl_id else bowl
+
 func _pick_kind(kind: String) -> void:
 	picked_kind = kind
 	sync()
@@ -276,58 +527,64 @@ func _pick_pot(index: int) -> void:
 		return
 	picked_pot = index
 	if shift.start(index, picked_kind):
-		show_notice("Mi %s dan sawi masuk saringan %d." % [picked_kind.to_lower(), index + 1])
+		show_notice("Mi %s masuk." % picked_kind.to_lower())
 		_save()
 	sync()
 
-func _lift() -> void:
+func _lift(target_slot := -1, lifted_ratio := -1.0) -> void:
 	if lift_running or picked_pot < 0:
 		return
+	if shift.free_tray_slot() < 0:
+		show_notice("Pilih mangkuk di loyang.")
+		return
 	var index := picked_pot
-	var portion := shift.lift(index)
+	var portion := shift.lift(index, target_slot, lifted_ratio)
 	if portion.is_empty():
 		return
+	var landed_by_drag := target_slot >= 0
+	var landing_slot := int(portion["slot"])
+	var landing := bowl_rect(landing_slot).get_center()
 	picked_pot = -1
 	lift_running = true
 	pending_bowl_id = int(portion["id"])
 	_save()
-	lift_rig.position = SPOTS[index]
+	lift_rig.position = landing - Vector2(21, 6) if landed_by_drag else SPOTS[index]
 	lift_sprite.texture = atlas(cell_for(portion["kind"], true))
-	lift_sprite.flip_h = index % 2 == 1
-	lift_sprite.scale = Vector2.ONE * (152.0 / 362.0)
+	lift_sprite.flip_h = basket_flipped(index)
+	lift_sprite.scale = basket_rect(index).size / 362.0
 	lift_rig.show()
-	animator.play("angkat")
+	animator.play("angkat", -1.0, 1.6 if landed_by_drag else 1.0)
 	sync()
 	await animator.animation_finished
 	lift_rig.hide()
 	bowl_flight.texture = atlas(cell_for(portion["kind"], false))
-	bowl_flight.position = SPOTS[index] + Vector2(22, -65)
+	bowl_flight.position = landing - Vector2(0, 21) if landed_by_drag else SPOTS[index] + Vector2(22, -65)
 	bowl_flight.scale = Vector2.ONE * 0.27
 	bowl_flight.show()
 	var flight := create_tween().set_parallel(true)
-	flight.tween_property(bowl_flight, "position", BOWL_DEST, 0.38).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	flight.tween_property(bowl_flight, "scale", Vector2.ONE * 0.43, 0.38).set_trans(Tween.TRANS_BACK)
+	var duration := 0.21 if landed_by_drag else 0.38
+	flight.tween_property(bowl_flight, "position", landing, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	flight.tween_property(bowl_flight, "scale", bowl_rect(landing_slot).size / 362.0, duration).set_trans(Tween.TRANS_BACK)
 	await flight.finished
 	bowl_flight.hide()
 	pending_bowl_id = -1
-	selected_bowl = ready_stock().size() - 1
+	selected_bowl = landing_slot
 	lift_running = false
 	show_notice("Mi masuk mangkuk · " + shift.status(portion["ratio"]))
 	sync()
 
-func _cycle_bowl(step: int) -> void:
-	var choices := ready_stock()
-	if choices.is_empty():
-		return
-	selected_bowl = posmod(selected_bowl + step, choices.size())
-	sync()
+func _select_bowl(slot: int) -> void:
+	if not visible_bowl_at(slot).is_empty():
+		selected_bowl = slot
+		sync()
 
 func _assign_selected() -> void:
-	var choices := ready_stock()
-	if selected_bowl >= 0 and selected_bowl < choices.size() and shift.assign(int(choices[selected_bowl]["id"])):
-		show_notice("Mangkuk Pak RT siap dibawa ke Topping.")
+	var bowl := visible_bowl_at(selected_bowl)
+	if not bowl.is_empty() and shift.assign(int(bowl["id"])):
+		show_notice("Mangkuk siap.")
 		_save()
 		sync()
+		bowl_assigned.emit()
 
 func show_notice(text: String) -> void:
 	notice_left = 3.0

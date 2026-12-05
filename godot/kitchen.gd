@@ -1,0 +1,752 @@
+extends Node2D
+
+const REBUS := preload("res://rebus.tscn")
+const CART := preload("res://cart_view.gd")
+const BOARD := preload("res://assets/gerobak/talenan.webp")
+const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
+const FOOD := preload("res://assets/mie-dan-topping.png")
+const PEOPLE := preload("res://assets/pelanggan.png")
+const TOPPING_CELLS := {"pentol": Vector2i(3, 1), "pangsit": Vector2i(0, 2), "daun": Vector2i(1, 2)}
+const PANS := {
+	"ayam": preload("res://assets/gerobak/wadah-ayam-dadu-tumpuk.webp"),
+	"pentol": preload("res://assets/gerobak/wadah-pentol-tumpuk.webp"),
+	"pangsit": preload("res://assets/gerobak/wadah-pangsit-tumpuk.webp"),
+	"daun": preload("res://assets/gerobak/wadah-daun-bawang-tumpuk.webp"),
+}
+const BOTTLES := {
+	"cuka": preload("res://assets/gerobak/cuka.png"),
+	"tomat": preload("res://assets/gerobak/saus-tomat.png"),
+	"sambal": preload("res://assets/gerobak/saus-sambal.png"),
+	"kecap": preload("res://assets/gerobak/kecap-manis.png"),
+	"merica": preload("res://assets/gerobak/merica.png"),
+}
+const BOTTLE_CONTENT := {
+	"cuka": Rect2(140, 105, 230, 832), "tomat": Rect2(140, 90, 234, 847),
+	"sambal": Rect2(140, 74, 238, 863), "merica": Rect2(126, 345, 260, 592),
+	"kecap": Rect2(125, 53, 265, 884),
+}
+# Bottles stand in one row on the counter between the last tray and the window post,
+# in the order of BOTTLES. Merica, the short shaker, stands on its own beside the board.
+const BOTTLE_BOXES := [
+	Rect2(880, 380, 44, 165), Rect2(930, 375, 45, 170), Rect2(981, 364, 48, 181),
+	Rect2(1035, 349, 51, 196), Rect2(762, 505, 58, 135),
+]
+# Ingredient trays rest on the lower shelf's top surface. PAN_FOOT is the share of the
+# tray art's height down to its lowest painted pixel (wadah-*-tumpuk.webp).
+const PAN_SIZE := Vector2(176, 85.25)
+const PAN_FOOT := 0.952
+const PAN_START := 170.0
+const PAN_STEP := 205.0
+# Lowest painted pixel of each bowl cell in mie-dan-topping.png, as a share of the cell.
+const BOWL_FOOT := {Vector2i(3, 0): 0.961, Vector2i(0, 1): 0.906, Vector2i(1, 1): 0.906, Vector2i(2, 2): 0.84}
+const ICONS := preload("res://assets/ikon-ui.png")
+const STATION_ICONS := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)]
+# Landscape phone layout. The cart scene keeps its own 1280-wide coordinates. Each station
+# frames the rows it needs, like a camera, and fills the screen above the station dock.
+# The order ticket hangs in a column on the right and can be folded into a small tab.
+const DOCK_H := 72.0
+const EDGE := 14.0
+const TICKET_COLUMN := 222.0
+const TICKET_TAB := Vector2(206, 52)
+const SCENE_BUTTON_H := 60.0
+# Scene-space rows (top, bottom) each station keeps in view: Pesan, Rebus, Isian, Sajikan.
+const FOCUS := [Vector2(146, 656), Vector2(300, 772), Vector2(322, 786), Vector2(146, 656)]
+const CHIP := Color("#1c2d20d9")
+const INK := Color("#3a2115")
+const PAPER := Color("#fff1d2")
+const GREEN := Color("#38642e")
+const LIME := Color("#edf18b")
+const RED := Color("#ad4527")
+const BOWL := Rect2(262, 474, 294, 294)
+const BOWL_DROP := Rect2(297, 555, 224, 122)
+const SERVING_BOWL := Rect2(480, 359, 294, 294)
+
+var shift := KitchenShift.new()
+var rebus
+var save_path := RebusSaveSlot.PATH
+var allow_resume := true
+var backgrounded := false
+var focused_customer := 0
+var arrivals := 1
+var checkpoint := 0.0
+var active_drag := ""
+var stage_ui: Control
+var hud: Control
+var modal: Control
+var clock: Label
+var order_tabs: Array[Button] = []
+var nav: Array[Button] = []
+var notice_box: Panel
+var notice_label: Label
+var ticket_ui: Panel
+var ticket_empty: Label
+var ticket_title: Label
+var ticket_toggle: Button
+var ticket_tab: Button
+var ticket_column: Panel
+var ticket_rows: Control
+var ticket_prev: Button
+var ticket_next: Button
+var ticket_open := true
+var overlay_ui: Control
+var view_size := Vector2(1280, 720)
+var scene_scale := 1.0
+var scene_area := Rect2()
+var scene_rect := Rect2()
+var dock_rect := Rect2()
+var notice_timer := 0.0
+var paper_panel: StyleBoxFlat
+var reset_dialog: ConfirmationDialog
+
+func _ready() -> void:
+	view_size = get_viewport().get_visible_rect().size
+	dock_rect = Rect2(0, view_size.y - DOCK_H, view_size.x, DOCK_H)
+	rebus = REBUS.instantiate()
+	rebus.embedded = true
+	rebus.shift = shift
+	rebus.save_path = save_path
+	add_child(rebus)
+	rebus.bowl_assigned.connect(func() -> void: go_to(2))
+	paper_panel = rebus.make_panel(PAPER, INK, 3, 15)
+	stage_ui = Control.new()
+	stage_ui.theme = rebus.theme
+	add_child(stage_ui)
+
+	var backdrop_layer := CanvasLayer.new()
+	backdrop_layer.layer = -1
+	add_child(backdrop_layer)
+	var backdrop := ColorRect.new()
+	backdrop.color = CART.BROWN
+	backdrop.size = view_size
+	backdrop.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	backdrop_layer.add_child(backdrop)
+
+	var ui_layer := CanvasLayer.new()
+	ui_layer.layer = 3
+	add_child(ui_layer)
+	hud = Control.new()
+	hud.theme = rebus.theme
+	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui_layer.add_child(hud)
+	# The dock blocks input so scene controls framed out of view cannot be tapped.
+	_panel(hud, dock_rect, rebus.make_panel(CART.DOCK, CART.DOCK, 0, 0)).mouse_filter = Control.MOUSE_FILTER_STOP
+	_build_dock()
+	_make_ticket()
+	_build_overlay()
+	reset_dialog = ConfirmationDialog.new()
+	reset_dialog.title = "Mulai shift baru?"
+	reset_dialog.dialog_text = "Pesanan, tip, dan isi dapur shift ini akan direset."
+	reset_dialog.confirmed.connect(_start_new)
+	add_child(reset_dialog)
+	refresh()
+	var saved := RebusSaveSlot.load_shift(save_path) if allow_resume else {}
+	if not saved.is_empty():
+		_show_resume(saved)
+
+# Frames the station's focus rows inside the space left by the ticket. Wide phones zoom
+# in until the focus rows fill the height; short frames centre the scene vertically.
+func _frame_station() -> void:
+	scene_area = Rect2(0, 0, view_size.x - (TICKET_COLUMN if ticket_open else 0.0), dock_rect.position.y)
+	var focus: Vector2 = FOCUS[shift.station]
+	var service := shift.station in [KitchenShift.PESAN, KitchenShift.SAJIKAN]
+	var scene_height := CART.SERVICE_HEIGHT if service else CART.COOK_HEIGHT
+	scene_scale = minf(scene_area.size.x / CART.WIDTH, scene_area.size.y / (focus.y - focus.x))
+	var window := scene_area.size.y / scene_scale
+	var top := clampf((focus.x + focus.y - window) * 0.5, CART.TOP, maxf(CART.TOP, CART.TOP + scene_height - window))
+	if window > scene_height:
+		top = CART.TOP - (window - scene_height) * 0.5
+	scale = Vector2.ONE * scene_scale
+	position = Vector2((scene_area.size.x - CART.WIDTH * scene_scale) * 0.5, scene_area.position.y - top * scene_scale)
+	scene_rect = Rect2(position.x, scene_area.position.y, CART.WIDTH * scene_scale, scene_area.size.y).intersection(scene_area)
+
+func _build_overlay() -> void:
+	overlay_ui = Control.new()
+	overlay_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(overlay_ui)
+	var clock_box := _panel(overlay_ui, Rect2(EDGE, EDGE, 228, 44), rebus.make_panel(CHIP, CHIP, 0, 12))
+	_add_sprite(clock_box, _art(ICONS, Vector2i(1, 1), 512), Rect2(8, 6, 32, 32))
+	clock = rebus.add_label(clock_box, "", Rect2(44, 2, 178, 40), 18, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
+	var reset := _flat_button(overlay_ui, "Ulangi", Rect2(EDGE + 236, EDGE, 100, 44), CHIP, _confirm_reset, PAPER)
+	reset.add_theme_font_size_override("font_size", 17)
+	notice_box = _panel(overlay_ui, Rect2(EDGE + 352, EDGE, 380, 44), rebus.make_panel(CHIP, CHIP, 0, 12))
+	notice_label = rebus.add_label(notice_box, "", Rect2(10, 2, 360, 40), 17, PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+	notice_box.hide()
+
+func _build_dock() -> void:
+	var gap := 8.0
+	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
+	for index in KitchenShift.STATIONS.size():
+		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + 8, width, DOCK_H - 16)
+		var stage_button := _flat_button(hud, "", box, CART.DOCK, Callable(self, "go_to").bind(index), PAPER)
+		stage_button.toggle_mode = true
+		var name_text: String = KitchenShift.STATIONS[index]
+		var label_width := (rebus.theme.default_font as Font).get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 2
+		var start_x := (width - 46.0 - label_width) * 0.5
+		_add_sprite(stage_button, _art(ICONS, STATION_ICONS[index], 512), Rect2(start_x, (box.size.y - 38) * 0.5, 38, 38))
+		rebus.add_label(stage_button, name_text, Rect2(start_x + 46, 0, label_width, box.size.y), 20, PAPER)
+		nav.append(stage_button)
+
+# A big tappable button that lives in the scene, next to the thing it acts on.
+func _scene_button(text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
+	var button := _flat_button(stage_ui, text, box, fill, action, ink)
+	button.add_theme_font_size_override("font_size", 23)
+	var shadow: StyleBoxFlat = rebus.make_panel(fill, INK, 3, 14)
+	shadow.shadow_color = Color("#3a211560")
+	shadow.shadow_size = 5
+	shadow.shadow_offset = Vector2(0, 3)
+	button.add_theme_stylebox_override("normal", shadow)
+	return button
+
+func _process(delta: float) -> void:
+	if backgrounded or not shift.playing or is_instance_valid(modal):
+		return
+	if shift.finished():
+		_show_summary()
+		return
+	shift.advance(delta)
+	checkpoint += delta
+	if checkpoint >= 2.0:
+		checkpoint = 0.0
+		save()
+	if notice_timer > 0.0:
+		notice_timer -= delta
+		if notice_timer <= 0.0:
+			notice_box.hide()
+	var waiting := _arrived()
+	if waiting != arrivals and not get_viewport().gui_is_dragging():
+		arrivals = waiting
+		if shift.station == 0:
+			refresh()
+	update_clock()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		backgrounded = true
+		if is_node_ready() and shift.playing and not is_instance_valid(modal):
+			save()
+	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
+		backgrounded = false
+	elif what == NOTIFICATION_DRAG_END:
+		active_drag = ""
+		queue_redraw()
+	elif what == NOTIFICATION_WM_CLOSE_REQUEST and is_node_ready():
+		if shift.playing and not is_instance_valid(modal):
+			save()
+
+func go_to(index: int) -> void:
+	if not is_node_ready() or is_instance_valid(modal) or index < 0 or index >= KitchenShift.STATIONS.size():
+		return
+	if rebus.lift_running or get_viewport().gui_is_dragging():
+		return
+	shift.station = index
+	if index == 1:
+		shift.playing = true
+	refresh()
+	if shift.playing:
+		save()
+
+func take_order(index: int) -> void:
+	if shift.take_order(index):
+		show_notice("Tiket %s masuk." % KitchenShift.RECIPES[index]["name"])
+		go_to(1)
+
+func switch_ticket(index: int) -> void:
+	if rebus.lift_running or get_viewport().gui_is_dragging():
+		return
+	if shift.activate(index):
+		rebus.selected_bowl = -1
+		refresh()
+		save()
+
+func refresh() -> void:
+	_frame_station()
+	rebus.visible = shift.station == 1
+	if rebus.visible:
+		rebus.sync()
+	for index in nav.size():
+		var selected := index == shift.station
+		nav[index].set_pressed_no_signal(selected)
+		var label := nav[index].get_child(1) as Label
+		label.add_theme_color_override("font_color", INK if selected else PAPER)
+	for child in stage_ui.get_children():
+		stage_ui.remove_child(child)
+		child.queue_free()
+	if shift.station == KitchenShift.PESAN:
+		_build_counter()
+	elif shift.station != KitchenShift.REBUS:
+		_build_prep()
+	if shift.station in [KitchenShift.PESAN, KitchenShift.SAJIKAN]:
+		_build_hanging_tickets()
+	_update_ticket()
+	update_clock()
+	queue_redraw()
+
+func update_clock() -> void:
+	var minutes := int(shift.elapsed) * 2
+	clock.text = "%02d.%02d   ·   %s" % [11 + int(float(minutes) / 60.0), minutes % 60, KitchenShift.rupiah(shift.total_tips)]
+
+func _arrived() -> int:
+	return KitchenShift.RECIPES.filter(func(recipe: Dictionary) -> bool: return shift.elapsed >= float(recipe["at"])).size()
+
+func _panel(parent: Node, box: Rect2, style: StyleBoxFlat) -> Panel:
+	var panel := Panel.new()
+	panel.position = box.position
+	panel.size = box.size
+	panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	panel.add_theme_stylebox_override("panel", style)
+	parent.add_child(panel)
+	return panel
+
+func _flat_button(parent: Node, text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
+	var button: Button = rebus.add_button(parent, text, box, fill, action, ink)
+	button.add_theme_font_size_override("font_size", 20)
+	button.add_theme_stylebox_override("normal", rebus.make_panel(fill, fill, 0, 9))
+	button.add_theme_stylebox_override("hover", rebus.make_panel(fill.lightened(0.1), fill, 0, 9))
+	for name in ["pressed", "hover_pressed"]:
+		button.add_theme_stylebox_override(name, rebus.make_panel(CART.ACCENT, CART.ACCENT, 0, 9))
+	button.add_theme_color_override("font_pressed_color", INK)
+	button.add_theme_stylebox_override("disabled", rebus.make_panel(fill.lerp(CART.PAPER, 0.43), fill, 0, 9))
+	button.add_theme_color_override("font_disabled_color", Color("#f1edd9") if ink == PAPER else Color("#776851"))
+	return button
+
+func _make_ticket() -> void:
+	var column_x := view_size.x - TICKET_COLUMN
+	ticket_column = _panel(hud, Rect2(column_x, 0, TICKET_COLUMN, dock_rect.position.y), rebus.make_panel(Color("#5c3418"), Color("#5c3418"), 0, 0))
+	ticket_column.mouse_filter = Control.MOUSE_FILTER_STOP
+	# The rail the ticket hangs from.
+	_panel(ticket_column, Rect2(0, 10, TICKET_COLUMN, 8), rebus.make_panel(Color("#8a8f8b"), Color("#4b4f4c"), 1, 3))
+	ticket_ui = _panel(ticket_column, Rect2(10, 22, TICKET_COLUMN - 20, dock_rect.position.y - 34), rebus.make_panel(Color("#fffdf6"), Color("#d6c7a8"), 1, 4))
+	ticket_ui.name = "TicketDetails"
+	ticket_title = rebus.add_label(ticket_ui, "", Rect2(12, 6, ticket_ui.size.x - 66, 44), 19, INK)
+	ticket_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	ticket_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	ticket_toggle = _flat_button(ticket_ui, "–", Rect2(ticket_ui.size.x - 50, 6, 44, 44), Color("#f3e4c3"), _toggle_ticket)
+	ticket_toggle.name = "TicketToggle"
+	ticket_toggle.tooltip_text = "Kecilkan tiket"
+	_panel(ticket_ui, Rect2(10, 54, ticket_ui.size.x - 20, 2), rebus.make_panel(Color("#e2b7b0"), Color("#e2b7b0"), 0, 0))
+	ticket_rows = Control.new()
+	ticket_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ticket_ui.add_child(ticket_rows)
+	ticket_empty = rebus.add_label(ticket_ui, "Belum ada tiket. Catat pesanan di Pesan.", Rect2(12, 68, ticket_ui.size.x - 24, 90), 17, INK, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var footer_y := ticket_ui.size.y - 54
+	ticket_prev = _flat_button(ticket_ui, "‹", Rect2(10, footer_y, 52, 44), Color("#f3e4c3"), Callable(self, "_cycle_ticket").bind(-1))
+	ticket_next = _flat_button(ticket_ui, "›", Rect2(ticket_ui.size.x - 62, footer_y, 52, 44), Color("#f3e4c3"), Callable(self, "_cycle_ticket").bind(1))
+	for arrow in [ticket_prev, ticket_next]:
+		arrow.add_theme_font_size_override("font_size", 28)
+	ticket_tab = _flat_button(hud, "", Rect2(view_size.x - EDGE - TICKET_TAB.x, 0, TICKET_TAB.x, TICKET_TAB.y), Color("#fffdf6"), _toggle_ticket)
+	ticket_tab.name = "TicketTab"
+	ticket_tab.add_theme_font_size_override("font_size", 18)
+	ticket_tab.add_theme_stylebox_override("normal", rebus.make_panel(Color("#fffdf6"), Color("#c99b62"), 2, 6))
+	ticket_tab.clip_text = true
+
+func _toggle_ticket() -> void:
+	ticket_open = not ticket_open
+	refresh()
+
+func _cycle_ticket(step: int) -> void:
+	var open: Array[int] = _open_tickets()
+	if open.is_empty():
+		return
+	var current := open.find(shift.active_order)
+	switch_ticket(open[posmod(current + step, open.size())])
+
+# One row per ingredient, Papa's-style: a picture first, then a short name and count.
+func _ticket_row(y: float, art: Texture2D, text: String, count := 0, tall := false) -> float:
+	var height := 66.0 if tall else 50.0
+	_add_sprite(ticket_rows, art, Rect2(10, y + 3, height - 6, height - 6))
+	var label: Label = rebus.add_label(ticket_rows, text, Rect2(height + 8, y, ticket_ui.size.x - height - 60, height), 17, INK)
+	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	if count > 0:
+		var amount: Label = rebus.add_label(ticket_rows, "×%d" % count, Rect2(ticket_ui.size.x - 50, y, 40, height), 20, RED, HORIZONTAL_ALIGNMENT_RIGHT)
+		amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	return y + height + 4
+
+func _update_ticket() -> void:
+	ticket_column.visible = ticket_open
+	ticket_tab.visible = not ticket_open
+	var recipe := shift.active_recipe()
+	var open: Array[int] = _open_tickets()
+	var number := "#%d " % (shift.active_order + 1) if not recipe.is_empty() else ""
+	ticket_title.text = number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
+	ticket_tab.text = "▾  " + number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
+	ticket_prev.visible = open.size() > 1
+	ticket_next.visible = open.size() > 1
+	for child in ticket_rows.get_children():
+		ticket_rows.remove_child(child)
+		child.queue_free()
+	ticket_empty.visible = recipe.is_empty()
+	if recipe.is_empty():
+		return
+	var y := 62.0
+	var noodle_cell := Vector2i(0 if recipe["kind"] == "Keriting" else 1, 1)
+	y = _ticket_row(y, _art(FOOD, noodle_cell, 362), "Mi " + str(recipe["kind"]).to_lower(), 0, true)
+	for id: String in recipe["toppings"]:
+		var art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
+		y = _ticket_row(y, art, KitchenShift.TOPPINGS[id], int(recipe["toppings"][id]))
+	for id: String in recipe["spice"]:
+		var bottle := AtlasTexture.new()
+		bottle.atlas = BOTTLES[id]
+		bottle.region = BOTTLE_CONTENT[id]
+		y = _ticket_row(y, bottle, KitchenShift.SPICES[id], int(recipe["spice"][id]))
+	var broth_art := _art(FOOD, Vector2i(2, 2), 362) if recipe["broth"] == "Pisah" else _art(FOOD, noodle_cell, 362)
+	_ticket_row(y, broth_art, "Kuah " + str(recipe["broth"]).to_lower())
+
+func _build_counter() -> void:
+	focused_customer = -1
+	for index in KitchenShift.RECIPES.size():
+		if shift.can_take(index) and float(shift.tickets[index]["taken"]) < 0.0:
+			focused_customer = index
+			break
+	if focused_customer < 0:
+		return
+	var recipe: Dictionary = KitchenShift.RECIPES[focused_customer]
+	# Speech bubble beside the customer, in scene space, with the action inside it.
+	var bubble := _panel(stage_ui, Rect2(828, 160, 400, 278), rebus.make_panel(Color("#fffaf0"), INK, 3, 22))
+	rebus.add_label(bubble, recipe["name"], Rect2(20, 12, 360, 28), 19, GREEN)
+	rebus.add_label(bubble, recipe["line"], Rect2(20, 42, 360, 150), 25, INK, HORIZONTAL_ALIGNMENT_LEFT, true)
+	_scene_button("Catat pesanan", Rect2(848, 358, 360, SCENE_BUTTON_H), GREEN, Callable(self, "take_order").bind(focused_customer), PAPER)
+
+func _open_tickets() -> Array[int]:
+	var recorded: Array[int] = []
+	for index in shift.tickets.size():
+		if float(shift.tickets[index]["taken"]) >= 0.0 and shift.tickets[index]["result"].is_empty():
+			recorded.append(index)
+	return recorded
+
+func _build_hanging_tickets() -> void:
+	var recorded := _open_tickets()
+	for index in recorded.size():
+		var id := recorded[index]
+		var label: String = KitchenShift.RECIPES[id]["name"]
+		var button := _flat_button(stage_ui, label, Rect2(124 + index * 136, 204, 130, 56), CART.ACCENT if id == shift.active_order else PAPER, Callable(self, "switch_ticket").bind(id))
+		button.add_theme_font_size_override("font_size", 20)
+		button.tooltip_text = "Tiket " + label
+
+# Where things rest on the lower shelf's top surface, in scene space.
+func _shelf_foot() -> float:
+	return CART.TOP + CART.COOK_HEIGHT * 0.485 - CART.SHELF_TOP * 0.45
+
+# Uses the ticket's wording and counts so the bowl can be checked against the ticket.
+static func bowl_summary(bowl: Dictionary) -> String:
+	var ids: Array = []
+	for topping in bowl.get("toppings", []):
+		ids.append(topping["id"])
+	var parts: Array[String] = ["Mi " + str(bowl.get("kind", "")).to_lower()]
+	var toppings := KitchenShift.recipe_text(KitchenShift.count_items(ids), KitchenShift.TOPPINGS)
+	var spices := KitchenShift.spice_text(KitchenShift.count_items(bowl.get("spice_steps", [])))
+	if toppings.is_empty() and spices.is_empty():
+		parts.append("Tambahkan isian dan bumbu sesuai tiket.")
+	for text in [toppings, spices]:
+		if not text.is_empty():
+			parts.append(text)
+	return " · ".join(parts)
+
+func _build_prep() -> void:
+	var has_bowl := not shift.assigned.is_empty()
+	var serving := shift.station == KitchenShift.SAJIKAN
+	if not has_bowl:
+		show_notice("Ambil mangkuk berisi mi dari Rebus dulu.")
+	if serving:
+		for index in 2:
+			var mode: String = ["Jadi satu", "Pisah"][index]
+			var fill := CART.ACCENT if shift.assigned.get("broth") == mode else Color("#fff0cb")
+			var option := _scene_button("Kuah " + mode.to_lower(), Rect2(128, 430 + index * 74, 250, SCENE_BUTTON_H), fill, Callable(self, "select_broth").bind(mode))
+			option.disabled = not has_bowl
+		var serve_button := _scene_button("Sajikan", Rect2(1000, 560, 190, SCENE_BUTTON_H), GREEN, serve_order, PAPER)
+		serve_button.disabled = str(shift.assigned.get("broth", "")).is_empty()
+		return
+	if has_bowl and shift.can_undo_item():
+		_scene_button("Urungkan", Rect2(800, 690, 180, SCENE_BUTTON_H), Color("#fff0cb"), undo_item)
+	var next := _scene_button("Ke Sajikan", Rect2(994, 690, 210, SCENE_BUTTON_H), GREEN, Callable(self, "go_to").bind(KitchenShift.SAJIKAN), PAPER)
+	next.disabled = not has_bowl
+	var target: Button = rebus.add_button(stage_ui, "", BOWL_DROP, Color.TRANSPARENT, func() -> void: pass)
+	target.set_drag_forwarding(Callable(), _can_drop, _drop)
+	target.disabled = not has_bowl
+	var index := 0
+	for id: String in PANS:
+		var center := PAN_START + index * PAN_STEP
+		var box := Rect2(center - PAN_SIZE.x * 0.5, _shelf_foot() - PAN_FOOT * PAN_SIZE.y, PAN_SIZE.x, PAN_SIZE.y)
+		var drag_art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
+		_ingredient_source(id, KitchenShift.TOPPINGS[id], box, PANS[id], drag_art, has_bowl)
+		var tag := Rect2(center - 68, CART.TOP + CART.COOK_HEIGHT * 0.485 + 7, 136, 32)
+		_panel(stage_ui, tag, rebus.make_panel(CART.CREAM, Color("#b19466"), 1, 6))
+		rebus.add_label(stage_ui, KitchenShift.TOPPINGS[id], tag, 18, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		index += 1
+	index = 0
+	for id: String in BOTTLES:
+		var art := AtlasTexture.new()
+		art.atlas = BOTTLES[id]
+		art.region = BOTTLE_CONTENT[id]
+		art.filter_clip = true
+		_ingredient_source(id, KitchenShift.SPICES[id], BOTTLE_BOXES[index], art, art, has_bowl)
+		index += 1
+
+func _ingredient_source(id: String, label: String, box: Rect2, art: Texture2D, drag_art: Texture2D, enabled: bool) -> void:
+	var button: Button = rebus.add_button(stage_ui, "", box, Color.TRANSPARENT, Callable(self, "apply_item").bind(id))
+	for style in ["normal", "pressed", "hover"]:
+		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
+	button.mouse_default_cursor_shape = Control.CURSOR_DRAG
+	button.tooltip_text = label
+	button.disabled = not enabled
+	_add_sprite(button, art, Rect2(Vector2.ZERO, box.size))
+	button.set_drag_forwarding(Callable(self, "_drag_item").bind(button, id, drag_art), Callable(), Callable())
+
+func _drag_item(_position: Vector2, source: Button, id: String, art: Texture2D) -> Variant:
+	if shift.assigned.is_empty():
+		return null
+	active_drag = id
+	var preview := Control.new()
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_add_sprite(preview, art, Rect2(-47, -71, 94, 94))
+	source.set_drag_preview(preview)
+	queue_redraw()
+	return {"phase": shift.station, "id": id}
+
+func _can_drop(_position: Vector2, data: Variant) -> bool:
+	if shift.assigned.is_empty() or not data is Dictionary or int(data.get("phase", -1)) != shift.station:
+		return false
+	return shift.station == KitchenShift.ISIAN and (KitchenShift.TOPPINGS.has(data.get("id")) or KitchenShift.SPICES.has(data.get("id")))
+
+func _drop(position: Vector2, data: Variant) -> void:
+	if _can_drop(position, data):
+		var normalized := position / BOWL_DROP.size
+		apply_item(data["id"], normalized)
+
+func apply_item(id: String, position := Vector2(-1, -1)) -> void:
+	if shift.assigned.is_empty():
+		return
+	if position.x < 0.0:
+		var count: int = shift.assigned["toppings"].size()
+		position = Vector2(0.28 + 0.21 * (count % 3), 0.35 + 0.18 * (int(float(count) / 3.0) % 2))
+	if shift.station != KitchenShift.ISIAN:
+		return
+	var is_topping := KitchenShift.TOPPINGS.has(id)
+	var success := shift.add_topping(id, position.clamp(Vector2(0.14, 0.18), Vector2(0.86, 0.72))) if is_topping else shift.add_spice(id)
+	if success:
+		show_notice("Tambah " + (KitchenShift.TOPPINGS[id] if is_topping else KitchenShift.SPICES[id]))
+		save()
+		refresh()
+
+func undo_item() -> void:
+	if shift.undo_last_item():
+		save()
+		refresh()
+
+func select_broth(mode: String) -> void:
+	if shift.set_broth(mode):
+		save()
+		refresh()
+
+func serve_order() -> void:
+	if shift.assigned.is_empty() or str(shift.assigned["broth"]).is_empty():
+		return
+	var result := shift.serve()
+	if result.is_empty():
+		return
+	shift.station = KitchenShift.PESAN
+	save()
+	refresh()
+	var scores: Array = result["scores"]
+	var low: int = int(scores.min())
+	var comments := ["Tadi aku sempat nunggu, ya.", "Minya belum pas nih.", "Ada topping yang belum sesuai.", "Racikannya belum pas.", "Kuahnya beda dari yang kupesan."]
+	var response: String = "Mantap! Besok mampir lagi, ya." if low >= 70 else comments[scores.find(low)]
+	var card := _open_card(str(result["name"]), "%d / 100  ·  Tip %s" % [result["score"], KitchenShift.rupiah(int(result["tip"]))])
+	rebus.add_label(card, response, Rect2(30, 136, 530, 62), 20, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	rebus.add_label(card, "Tunggu %d · Rebus %d · Isian %d · Bumbu %d · Kuah %d" % scores, Rect2(22, 200, 546, 40), 15, GREEN, HORIZONTAL_ALIGNMENT_CENTER, true)
+	rebus.add_button(card, "Lanjut", Rect2(196, 255, 202, 47), GREEN, _finish_result, PAPER)
+
+func _finish_result() -> void:
+	_close_card()
+	if shift.finished():
+		_show_summary()
+
+func _show_summary() -> void:
+	if is_instance_valid(modal):
+		return
+	shift.playing = false
+	save()
+	var card := _open_card("Warung Tutup", "%d / %d pesanan tersaji" % [shift.served_count(), KitchenShift.RECIPES.size()])
+	rebus.add_label(card, "Total tip " + KitchenShift.rupiah(shift.total_tips), Rect2(15, 155, 560, 69), 30, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+	rebus.add_button(card, "Main Lagi", Rect2(188, 251, 216, 49), GREEN, _start_new, PAPER)
+
+func _show_resume(saved: Dictionary) -> void:
+	var card := _open_card("Lanjut shift?", "Pesanan, mangkuk, dan bumbu tersimpan.")
+	rebus.add_button(card, "Lanjut", Rect2(73, 230, 201, 54), GREEN, Callable(self, "_load_save").bind(saved), PAPER)
+	rebus.add_button(card, "Shift Baru", Rect2(319, 230, 201, 54), PAPER, _start_new)
+
+func _load_save(saved: Dictionary) -> void:
+	var recovered := KitchenShift.new()
+	_close_card()
+	if not recovered.restore(saved):
+		show_notice("Save belum bisa dibaca.")
+		return
+	shift = recovered
+	rebus.shift = shift
+	if shift.active_order >= 0:
+		focused_customer = shift.active_order
+	refresh()
+	if shift.finished():
+		_show_summary()
+
+func _open_card(title: String, subtitle: String) -> Panel:
+	modal = Control.new()
+	modal.size = view_size
+	modal.z_index = 10
+	modal.theme = rebus.theme
+	hud.add_child(modal)
+	var shade := ColorRect.new()
+	shade.color = Color(0.18, 0.11, 0.06, 0.7)
+	shade.size = modal.size
+	modal.add_child(shade)
+	var panel := Panel.new()
+	panel.size = Vector2(590, 325)
+	panel.position = ((view_size - panel.size) * 0.5).floor()
+	panel.add_theme_stylebox_override("panel", paper_panel)
+	modal.add_child(panel)
+	rebus.add_label(panel, title, Rect2(15, 26, 560, 55), 35, INK, HORIZONTAL_ALIGNMENT_CENTER)
+	rebus.add_label(panel, subtitle, Rect2(15, 87, 560, 40), 22, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+	return panel
+
+func _close_card() -> void:
+	if is_instance_valid(modal):
+		modal.queue_free()
+		modal = null
+
+func _confirm_reset() -> void:
+	if not is_instance_valid(modal) and not rebus.lift_running:
+		reset_dialog.popup_centered(Vector2i(420, 175))
+
+func _start_new() -> void:
+	_close_card()
+	shift = KitchenShift.new()
+	rebus.shift = shift
+	rebus.picked_pot = -1
+	rebus.selected_bowl = -1
+	focused_customer = 0
+	arrivals = 1
+	checkpoint = 0.0
+	refresh()
+	save()
+
+func save() -> void:
+	RebusSaveSlot.store_shift(shift.snapshot(), save_path)
+
+func show_notice(text: String) -> void:
+	notice_label.text = text
+	notice_box.show()
+	notice_timer = 2.5
+	queue_redraw()
+
+func _draw() -> void:
+	if not is_instance_valid(paper_panel):
+		return
+	# Brown matches the backdrop, so a short service bay framed on a tall screen blends in.
+	draw_rect(Rect2(0, CART.TOP, CART.WIDTH, CART.COOK_HEIGHT), CART.BROWN)
+	if shift.station == KitchenShift.REBUS:
+		return
+	var prep := shift.station == KitchenShift.ISIAN
+	CART.draw_scene(self, CART.ISIAN if prep else CART.LAYANAN)
+	if prep:
+		CART.draw_shelves(self, CART.ISIAN)
+		for index in PANS.size():
+			draw_oval(Vector2(PAN_START + index * PAN_STEP, _shelf_foot() - 1), Vector2(80, 6), Color("#542d1270"))
+		for bottle in BOTTLE_BOXES:
+			draw_oval(Vector2(bottle.get_center().x + 3, bottle.end.y - 4), Vector2(bottle.size.x * 0.48, 6), Color("#542d1266"))
+		draw_texture_rect(BOARD, CART.contained(BOARD, CART.prop_box(0.32, 0.725, 0.48, 0.38)), false)
+	else:
+		_draw_service()
+	if shift.station != KitchenShift.PESAN:
+		_draw_prep()
+
+func _draw_service() -> void:
+	var customer := focused_customer if shift.station == KitchenShift.PESAN else shift.active_order
+	if customer >= 0:
+		draw_oval(Vector2(640, 481), Vector2(96, 8), Color("#46251255"))
+		draw_texture_rect_region(PEOPLE, Rect2(472, 149, 336, 336), Rect2(customer * 724, 0, 724, 724))
+	if shift.station == KitchenShift.PESAN and focused_customer >= 0:
+		# Tail of the speech bubble, pointing at the customer.
+		draw_colored_polygon(PackedVector2Array([Vector2(832, 238), Vector2(788, 286), Vector2(832, 276)]), Color("#fffaf0"))
+		draw_polyline(PackedVector2Array([Vector2(831, 238), Vector2(788, 286), Vector2(831, 276)]), INK, 3.0, true)
+	var recorded := _open_tickets()
+	if recorded.is_empty():
+		return
+	# The ticket rail is fixed to the window frame on the left, with a bracket.
+	var rail_end := 118.0 + recorded.size() * 136.0
+	draw_rect(Rect2(86, 190, 14, 22), Color("#5a3416"))
+	draw_rect(Rect2(86, 198, rail_end - 86, 6), Color("#75471e"))
+	draw_rect(Rect2(86, 198, rail_end - 86, 2), Color("#a8703a"))
+	draw_circle(Vector2(rail_end, 201), 5, Color("#5a3416"))
+	for index in recorded.size():
+		var peg := 183.0 + index * 136.0
+		draw_rect(Rect2(peg, 194, 12, 14), Color("#a59b82"))
+		draw_rect(Rect2(peg + 3, 204, 6, 6), Color("#6b6a62"))
+
+func _draw_prep() -> void:
+	var serving := shift.station == KitchenShift.SAJIKAN
+	var art_box := SERVING_BOWL if serving else BOWL
+	var offset := art_box.position - BOWL.position
+	var bowl := shift.assigned
+	var cell := Vector2i(3, 0)
+	if not bowl.is_empty():
+		cell = Vector2i(0 if bowl["kind"] == "Keriting" else 1, 1)
+	# Contact shadow right under the bowl's foot, so it sits on the board or counter.
+	var foot := art_box.position.y + float(BOWL_FOOT[cell]) * art_box.size.y
+	draw_oval(Vector2(art_box.get_center().x + 4, foot - 5), Vector2(92, 13), Color("#46251266"))
+	draw_texture_rect_region(FOOD, art_box, Rect2(Vector2(cell) * 362.0, Vector2(362, 362)))
+	if bowl.is_empty():
+		return
+	if serving and bowl["broth"] == "Jadi satu":
+		_draw_broth_surface(offset)
+	if not active_drag.is_empty():
+		draw_oval(BOWL_DROP.get_center(), Vector2(105, 39), Color(1.0, 0.90, 0.48, 0.24))
+	for entry in bowl["toppings"]:
+		var id: String = entry["id"]
+		var point := BOWL_DROP.position + Vector2(float(entry["x"]), float(entry["y"])) * BOWL_DROP.size + offset
+		var size := 68.0 if id == "ayam" else 55.0
+		var piece := Rect2(point - Vector2.ONE * size / 2.0, Vector2.ONE * size)
+		if id == "ayam":
+			draw_texture_rect(CHICKEN, piece, false)
+		else:
+			draw_texture_rect_region(FOOD, piece, Rect2(Vector2(TOPPING_CELLS[id]) * 362.0, Vector2(362, 362)))
+	if serving and bowl["broth"] == "Pisah":
+		draw_oval(Vector2(898, 470 + float(BOWL_FOOT[Vector2i(2, 2)]) * 170 - 4), Vector2(50, 8), Color("#46251266"))
+		draw_texture_rect_region(FOOD, Rect2(811, 470, 170, 170), Rect2(724, 724, 362, 362))
+
+func _draw_broth_surface(offset: Vector2) -> void:
+	var scale_to_bowl := Vector2(0.93, 1.15)
+	var legacy_origin := Vector2(285, 333)
+	draw_set_transform(BOWL.position - legacy_origin * scale_to_bowl + offset, 0.0, scale_to_bowl)
+	# A shallow crescent inside the rim leaves the upper noodles and toppings visible.
+	var broth := PackedVector2Array([
+		Vector2(320, 442), Vector2(338, 458), Vector2(371, 465), Vector2(410, 470),
+		Vector2(453, 471), Vector2(496, 466), Vector2(534, 454), Vector2(560, 440),
+		Vector2(554, 457), Vector2(531, 474), Vector2(494, 485), Vector2(447, 491),
+		Vector2(400, 487), Vector2(358, 478), Vector2(333, 463),
+	])
+	draw_colored_polygon(broth, Color("#d78c30b9"))
+	draw_polyline(PackedVector2Array([Vector2(341, 462), Vector2(369, 472), Vector2(403, 477)]), Color("#fff2b9d9"), 2.0, true)
+	draw_polyline(PackedVector2Array([Vector2(487, 477), Vector2(522, 468), Vector2(544, 455)]), Color("#fff2b9bc"), 2.0, true)
+	draw_set_transform(Vector2.ZERO)
+
+func _art(texture: Texture2D, cell: Vector2i, cell_size: int) -> AtlasTexture:
+	var sprite := AtlasTexture.new()
+	sprite.atlas = texture
+	sprite.region = Rect2(Vector2(cell * cell_size), Vector2.ONE * cell_size)
+	sprite.filter_clip = true
+	return sprite
+
+func _add_sprite(parent: Control, art: Texture2D, box: Rect2) -> void:
+	var sprite := TextureRect.new()
+	sprite.texture = art
+	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	sprite.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	sprite.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	sprite.position = box.position
+	sprite.size = box.size
+	parent.add_child(sprite)
+
+func draw_oval(center: Vector2, radii: Vector2, color: Color) -> void:
+	draw_set_transform(center, 0, Vector2(1, radii.y / radii.x))
+	draw_circle(Vector2.ZERO, radii.x, color, true, -1, true)
+	draw_set_transform(Vector2.ZERO)

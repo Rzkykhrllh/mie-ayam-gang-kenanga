@@ -2,6 +2,7 @@ class_name RebusShift
 extends RefCounted
 
 const SLOT_COUNT := 4
+const TRAY_CAPACITY := 4
 const COOK_SECONDS := 11.0
 const READY_AT := 0.83
 const OVER_AT := 1.23
@@ -28,14 +29,34 @@ func ratio(index: int) -> float:
 		return 0.0
 	return (elapsed - float(pots[index]["at"])) / COOK_SECONDS
 
-func lift(index: int) -> Dictionary:
+func lift(index: int, target_slot := -1, lift_ratio := -1.0) -> Dictionary:
 	if index < 0 or index >= SLOT_COUNT or pots[index].is_empty():
 		return {}
-	var bowl := {"id": next_id, "kind": pots[index]["kind"], "ratio": ratio(index)}
+	var slot := free_tray_slot() if target_slot < 0 else target_slot
+	if slot < 0 or slot >= TRAY_CAPACITY or not bowl_at(slot).is_empty():
+		return {}
+	var cooked := ratio(index)
+	if lift_ratio >= 0.0:
+		cooked = minf(lift_ratio, cooked)
+	var bowl := {"id": next_id, "kind": pots[index]["kind"], "ratio": cooked, "slot": slot}
 	next_id += 1
 	pots[index] = {}
 	stock.append(bowl)
 	return bowl
+
+func bowl_at(slot: int) -> Dictionary:
+	if slot < 0 or slot >= TRAY_CAPACITY:
+		return {}
+	for bowl in stock:
+		if int(bowl.get("slot", -1)) == slot:
+			return bowl
+	return {}
+
+func free_tray_slot() -> int:
+	for slot in TRAY_CAPACITY:
+		if bowl_at(slot).is_empty():
+			return slot
+	return -1
 
 func assign(bowl_id: int) -> bool:
 	if not assigned.is_empty():
@@ -43,6 +64,10 @@ func assign(bowl_id: int) -> bool:
 	for index in stock.size():
 		if int(stock[index]["id"]) == bowl_id:
 			assigned = stock.pop_at(index)
+			for bowl in stock:
+				if int(bowl.get("slot", -1)) < 0:
+					bowl["slot"] = free_tray_slot()
+					break
 			return true
 	return false
 
@@ -88,6 +113,17 @@ func restore(data: Dictionary) -> bool:
 	elapsed = maxf(0, float(data["elapsed"]))
 	pots.assign(restored_pots)
 	stock.assign(restored_stock)
+	# Older saves lack physical slot numbers. Keep their bowls and fill vacancies.
+	var used_slots: Array[int] = []
+	for bowl in stock:
+		var slot := int(bowl.get("slot", -1))
+		if slot < 0 or slot >= TRAY_CAPACITY or slot in used_slots:
+			bowl["slot"] = -1
+		else:
+			used_slots.append(slot)
+	for bowl in stock:
+		if int(bowl["slot"]) < 0:
+			bowl["slot"] = free_tray_slot()
 	assigned = restored_bowl
 	next_id = maxi(1, int(data.get("next_id", 1)))
 	return true

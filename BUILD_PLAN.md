@@ -23,12 +23,14 @@ Target versi pertama adalah game masak santai yang bisa diinstal di HP. Pemain b
 ### C1.1 · Framing dan UI umum
 
 - [ ] Buka empat stasiun dari build Godot yang sama. Bandingkan tangkapan layarnya dengan preview web, termasuk crop panorama, ukuran teks, dan posisi navigasi.
-- [ ] Buka dan tutup tiket di setiap stasiun. Detail tiket terbaca dan tidak menimpa area masak. Nama pelanggan aktif cocok dengan tiket.
+- [ ] Kecilkan dan buka lagi tiket di setiap stasiun. Detail tiket terbaca dan tidak menimpa area masak. Nama pelanggan aktif cocok dengan tiket.
+- Sudah diubah (5 Des): layout landscape HP ala Papa's. Viewport dasar 1280×720 dengan aspect `expand`. Layar bawah hanya berisi navigasi stasiun. Jam, tip, notifikasi, dan Ulangi jadi chip kecil di pojok kiri atas. Tiket tergantung di kolom kanan dengan ikon bahan dan jumlahnya, punya tombol ‹ › untuk ganti pelanggan, dan bisa dikecilkan jadi tab sehingga adegan melebar. Tombol aksi ada di dalam adegan: Catat pesanan di gelembung dialog, Angkat dan Pakai Mangkuk di atas loyang, Urungkan dan Ke Sajikan di meja, Kuah dan Sajikan di konter. Tiap stasiun membingkai baris adegan yang dibutuhkan (`FOCUS` di `kitchen.gd`). `tests/layout_geometry.gd` mengecek 1280×720 dan 1600×720 dengan tiket terbuka dan dikecilkan.
 
 ### C1.2 · Pesan dan antrean
 
 - [ ] Cek layar saat kosong, saat pelanggan datang, dan setelah pesanan dicatat. Pelanggan tampil satu per satu dan dialog terpanjang tetap muat.
 - [ ] Cek tangan pelanggan bertumpu di kayu dan papan Gang Kenanga tetap terlihat.
+- Sudah diperbaiki (5 Des): rel tiket gantung menempel ke kusen jendela dengan braket, jadi tidak lagi melayang di depan panorama.
 - [ ] Catat dua pesanan, lalu pindah tiket lewat tiket gantung. Nama dan isi tiket ikut berganti, dan tiket lama masih bisa dibuka.
 
 ### C1.3 · Rebus dan pindah mangkuk
@@ -36,11 +38,15 @@ Target versi pertama adalah game masak santai yang bisa diinstal di HP. Pemain b
 - [ ] Masukkan kedua jenis mi ke empat saringan. Cek indikator dari sedang direbus, siap diangkat, sampai kelewat.
 - [ ] Isi empat mangkuk di loyang. Uji drop ke mangkuk kosong, drop ke slot terisi, dan drag yang batal. Mi berpindah hanya saat jatuh ke target yang sah.
 - [ ] Coba alur yang sama lewat ketuk, lalu pasang mangkuk ke tiket aktif. Cek label dan area sentuh saat semua slot penuh.
+- Sudah diperbaiki (5 Des): status dan bar matang tiap saringan digambar di atas semua saringan, jadi baris depan tidak lagi menutupi timer baris belakang. Kapsul berwarna kuning saat siap dan merah saat kelewat.
+- Sudah diperbaiki (5 Des): rak punya permukaan atas. Tumpukan mi duduk di atas rak dengan bayangan kontak, mi kecil direbahkan, dan label pindah ke papan depan rak.
 
 ### C1.4 · Isian dan bumbu
 
 - [ ] Cek empat wadah menapak di rak, ukuran isian, dan deret botol mengikuti kedalaman meja. Bandingkan saat mangkuk kosong dan terisi.
 - [ ] Tambah satu isian, dua takar bumbu, lalu urungkan. Tampilan mangkuk dan isi pesanan cocok dengan aksi yang dilakukan.
+- Sudah diperbaiki (5 Des): wadah isian duduk di permukaan rak, botol berjajar di konter antara wadah terakhir dan tiang jendela, merica berdiri sendiri di samping talenan, dan bayangan mangkuk jatuh tepat di dasar mangkuk di Isian maupun Sajikan.
+- Sudah diperbaiki (5 Des): ringkasan mangkuk memakai format dan jumlah yang sama dengan tiket, misalnya "Ayam · 2 pangsit · Merica 1×".
 
 ### C1.5 · Kuah, hasil, dan satu shift penuh
 
@@ -60,6 +66,7 @@ Target versi pertama adalah game masak santai yang bisa diinstal di HP. Pemain b
 ### C2.2 · Layout dan kontrol sentuh
 
 - [ ] Bandingkan orientasi pada perangkat uji dan pilih yang paling nyaman. Cek layar yang lebih sempit, area aman layar, teks, dan jangkauan navigasi bawah.
+- [x] `project.godot` memakai orientasi sensor landscape dan `emulate_mouse_from_touch`, jadi drag dan ketuk bisa dipakai dengan jari.
 - [ ] Selesaikan satu shift pakai jari. Coba drag yang batal, drop ke slot terisi, dan alternatif ketuk. Periksa kelancaran saat empat saringan aktif.
 
 ### C2.3 · Save dan buka lagi
@@ -106,4 +113,10 @@ Jalankan dari root repo setelah proyek Godot diimpor.
 godot --headless --path godot --script tests/rebus_smoke.gd
 godot --headless --path godot --script tests/kitchen_smoke.gd
 godot --headless --path godot --script tests/layout_geometry.gd
+```
+
+Untuk tangkapan layar tiap stasiun, jalankan perintah ini dengan layar (atau `xvfb-run` di Linux). Hasil PNG masuk ke folder yang disebut setelah `--`.
+
+```sh
+godot --path godot --resolution 1280x1128 --script tools/capture_stations.gd -- captures/nama-build
 ```
