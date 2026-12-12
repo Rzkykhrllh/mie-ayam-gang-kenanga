@@ -88,6 +88,7 @@ var clock: Label
 var cash: Label
 var order_tabs: Array[Button] = []
 var nav: Array[Button] = []
+var nav_status: Array[Label] = []
 var notice_box: Panel
 var notice_label: Label
 var ticket_ui: Panel
@@ -199,21 +200,84 @@ func _cash_tin(parent: Control, at: Vector2) -> void:
 	_panel(parent, Rect2(at, Vector2(30, 24)), body)
 	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
+# The stations are order slips pinned on a string, in cooking order. Each slip names its
+# station and, in handwriting, what waits there, so the player knows when to move.
 func _build_dock() -> void:
-	var gap := 8.0
+	var gap := 22.0
 	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
+	_panel(hud, Rect2(0, dock_rect.position.y + 4, view_size.x, 2), STYLE.flat(STYLE.STRING))
 	for index in KitchenShift.STATIONS.size():
-		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + 8, width, DOCK_H - 16)
-		var stage_button := _flat_button(hud, "", box, PAPER, Callable(self, "go_to").bind(index))
-		stage_button.toggle_mode = true
+		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + 12, width, DOCK_H - 18)
+		var slip: Button = rebus.add_button(hud, "", box, Color.TRANSPARENT, Callable(self, "go_to").bind(index))
+		slip.toggle_mode = true
+		slip.tooltip_text = KitchenShift.STATIONS[index]
+		var paper := STYLE.pad(2)
+		var current := STYLE.pad(2)
+		current.border_color = STYLE.COBALT
+		current.set_border_width_all(4)
+		current.expand_margin_top = 6
+		for state in ["normal", "hover", "focus"]:
+			slip.add_theme_stylebox_override(state, paper)
 		for state in ["pressed", "hover_pressed"]:
-			stage_button.add_theme_stylebox_override(state, STYLE.enamel(true, 16, true))
-		var name_text: String = KitchenShift.STATIONS[index]
-		var label_width := (rebus.theme.default_font as Font).get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 2
-		var start_x := (width - 46.0 - label_width) * 0.5
-		_add_sprite(stage_button, _art(ICONS, STATION_ICONS[index], 512), Rect2(start_x, (box.size.y - 38) * 0.5, 38, 38))
-		rebus.add_label(stage_button, name_text, Rect2(start_x + 46, 0, label_width, box.size.y), 20, STYLE.COBALT_DARK)
-		nav.append(stage_button)
+			slip.add_theme_stylebox_override(state, current)
+		STYLE.pad_rules(slip, 26, 10)
+		var ring := _panel(slip, Rect2(18, (box.size.y - 28) * 0.5, 28, 28), STYLE.ring(STYLE.COBALT))
+		var number: Label = rebus.add_label(ring, str(index + 1), Rect2(Vector2.ZERO, ring.size), 17, STYLE.COBALT, HORIZONTAL_ALIGNMENT_CENTER)
+		number.add_theme_font_override("font", STYLE.hand())
+		_add_sprite(slip, _art(ICONS, STATION_ICONS[index], 512), Rect2(54, (box.size.y - 36) * 0.5, 36, 36))
+		rebus.add_label(slip, KitchenShift.STATIONS[index], Rect2(98, -2, width - 104, 30), 18, STYLE.INK)
+		var status: Label = rebus.add_label(slip, "", Rect2(98, 28, width - 104, 24), 16, STYLE.INK)
+		status.add_theme_font_override("font", STYLE.hand())
+		status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# The clothespin that holds the slip on the string.
+		_panel(hud, Rect2(box.get_center().x - 6, dock_rect.position.y, 12, 20), rebus.make_panel(STYLE.PEG, Color("#9c6b39"), 1, 3))
+		nav.append(slip)
+		nav_status.append(status)
+
+# What waits at a station, in a few handwritten words. `urgent` asks the player to come.
+func station_status(index: int) -> Dictionary:
+	if index == shift.station:
+		return {"text": "kamu di sini", "urgent": false}
+	match index:
+		KitchenShift.PESAN:
+			var waiting := 0
+			for order in KitchenShift.RECIPES.size():
+				if shift.can_take(order) and float(shift.tickets[order]["taken"]) < 0.0:
+					waiting += 1
+			return {"text": "%d antre" % waiting, "urgent": true} if waiting > 0 else {"text": "belum ada tamu", "urgent": false}
+		KitchenShift.REBUS:
+			var ready := 0
+			var late := 0
+			var boiling := 0
+			for pot in shift.pots.size():
+				if shift.pots[pot].is_empty():
+					continue
+				var amount := shift.ratio(pot)
+				if amount > RebusShift.OVER_AT:
+					late += 1
+				elif amount >= RebusShift.READY_AT:
+					ready += 1
+				else:
+					boiling += 1
+			if late > 0:
+				return {"text": "%d kelewat" % late, "urgent": true}
+			if ready > 0:
+				return {"text": "%d siap angkat" % ready, "urgent": true}
+			return {"text": "%d direbus" % boiling, "urgent": false} if boiling > 0 else {"text": "saringan kosong", "urgent": false}
+		KitchenShift.ISIAN:
+			if shift.active_order < 0:
+				return {"text": "belum ada tiket", "urgent": false}
+			return {"text": "belum ada mangkuk", "urgent": false} if shift.assigned.is_empty() else {"text": "mangkuk siap diisi", "urgent": false}
+		_:
+			if shift.assigned.is_empty():
+				return {"text": "belum ada mangkuk", "urgent": false}
+			return {"text": "untuk " + _short_name(shift.active_order), "urgent": false}
+
+func _update_nav_status() -> void:
+	for index in nav_status.size():
+		var status := station_status(index)
+		nav_status[index].text = status["text"]
+		nav_status[index].add_theme_color_override("font_color", STYLE.PEN_RED if status["urgent"] else Color("#6b5b4b"))
 
 # A big tappable button that lives in the scene, next to the thing it acts on.
 func _scene_button(text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
@@ -244,6 +308,7 @@ func _process(delta: float) -> void:
 		if shift.station == 0:
 			refresh()
 	update_clock()
+	_update_nav_status()
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
@@ -301,10 +366,8 @@ func refresh() -> void:
 	if rebus.visible:
 		rebus.sync()
 	for index in nav.size():
-		var selected := index == shift.station
-		nav[index].set_pressed_no_signal(selected)
-		var label := nav[index].get_child(1) as Label
-		label.add_theme_color_override("font_color", STYLE.ENAMEL if selected else STYLE.COBALT_DARK)
+		nav[index].set_pressed_no_signal(index == shift.station)
+	_update_nav_status()
 	for child in stage_ui.get_children():
 		stage_ui.remove_child(child)
 		child.queue_free()
