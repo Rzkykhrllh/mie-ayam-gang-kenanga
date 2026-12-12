@@ -55,6 +55,22 @@ func assign(bowl_id: int) -> bool:
 	tickets[active_order]["bowl"] = assigned
 	return true
 
+# A bowl keeps its ingredients. If its old slot is full, use the slot just vacated.
+func choose_bowl(slot: int) -> bool:
+	var next := bowl_at(slot)
+	if active_order < 0 or next.is_empty():
+		return false
+	if assigned.is_empty():
+		return assign(int(next["id"]))
+	var previous := assigned
+	var old_slot := int(previous.get("slot", -1))
+	previous["slot"] = old_slot if old_slot >= 0 and old_slot < TRAY_CAPACITY and bowl_at(old_slot).is_empty() else slot
+	stock[stock.find(next)] = previous
+	assigned = next
+	_prepare_bowl(assigned)
+	tickets[active_order]["bowl"] = assigned
+	return true
+
 func add_topping(id: String, position: Vector2) -> bool:
 	if assigned.is_empty() or not TOPPINGS.has(id) or assigned["toppings"].size() >= 12:
 		return false
@@ -117,7 +133,8 @@ func serve() -> Dictionary:
 	var wanted_toppings: Dictionary = recipe["toppings"]
 	var wanted_spice: Dictionary = recipe["spice"]
 	var boil_time := float(assigned["ratio"])
-	var cook_score := clampf(1.0 - maxf(0.0, absf(boil_time - 1.0) - 0.17) / 0.8, 0.0, 1.0)
+	var deviation := absf(boil_time - clampf(boil_time, READY_AT, OVER_AT))
+	var cook_score := clampf(1.0 - deviation / 0.8, 0.0, 1.0)
 	if assigned["kind"] != recipe["kind"]:
 		cook_score *= 0.6
 	var order := tickets[active_order]
@@ -133,9 +150,15 @@ func serve() -> Dictionary:
 	var result := {"name": recipe["name"], "score": score, "tip": score * 40, "scores": scores}
 	order["result"] = result
 	total_tips += int(result["tip"])
+	_select_open_ticket()
+	return result
+
+func _select_open_ticket() -> void:
 	active_order = -1
 	assigned = {}
-	return result
+	for index in tickets.size():
+		if activate(index):
+			return
 
 func served_count() -> int:
 	return tickets.filter(func(ticket: Dictionary) -> bool: return not ticket["result"].is_empty()).size()
@@ -184,10 +207,8 @@ func restore(data: Dictionary) -> bool:
 	station = clampi(saved_station, PESAN, SAJIKAN)
 	playing = bool(saved.get("playing", false))
 	var restored_active := int(saved.get("active_order", -1))
-	active_order = -1
-	assigned = {}
-	if restored_active >= 0:
-		activate(restored_active)
+	if not activate(restored_active):
+		_select_open_ticket()
 	return true
 
 static func recipe_text(items: Dictionary, names: Dictionary) -> String:
