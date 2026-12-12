@@ -10,6 +10,7 @@ const CREAM := Color("#fff3d9")
 const PAPER := Color("#fdf4de")
 const BROWN := Color("#895324")
 const ACCENT := Color("#e7f0ae")
+const VANISHING_POINT := Vector2(647, -770)
 const WIDTH := 1280.0
 const TOP := 72.0
 const COOK_HEIGHT := 762.0
@@ -18,6 +19,30 @@ const DOCK_Y := 1032.0
 const HEIGHT := 1128.0
 # Depth of the shelf's visible top surface, above the front plank.
 const SHELF_TOP := 16.0
+
+static func depth_scale(y: float, front_y: float) -> float:
+	return (y - VANISHING_POINT.y) / (front_y - VANISHING_POINT.y)
+
+# Undo the taper painted into each sprite before applying the shared perspective.
+# Each row gives the texture height, horizontal margin and distance from the back rim.
+static func draw_surface(canvas: Node2D, texture: Texture2D, box: Rect2, rows: Array[Vector3]) -> void:
+	var previous_left := Vector2.ZERO
+	var previous_right := Vector2.ZERO
+	for i in rows.size():
+		var row := rows[i]
+		var y := box.position.y + row.z
+		var depth := depth_scale(minf(y, box.end.y), box.end.y)
+		var half_width := box.size.x * depth / (2.0 - 4.0 * row.y)
+		var x := lerpf(VANISHING_POINT.x, box.get_center().x, depth)
+		var left := Vector2(x - half_width, y)
+		var right := Vector2(x + half_width, y)
+		if i > 0:
+			var top := rows[i - 1].x
+			var points := PackedVector2Array([previous_left, previous_right, right, left])
+			var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top), Vector2(1, row.x), Vector2(0, row.x)])
+			canvas.draw_polygon(points, PackedColorArray([Color.WHITE]), uv, texture)
+		previous_left = left
+		previous_right = right
 
 static func draw_scene(canvas: Node2D, bay: int) -> void:
 	var service := bay == LAYANAN

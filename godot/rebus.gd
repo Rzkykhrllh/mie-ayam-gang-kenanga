@@ -11,6 +11,7 @@ const COOK_STATION := preload("res://assets/meja-rebus.png")
 const FOOD := preload("res://assets/mie-dan-topping.png")
 const NOODLE_ICONS := preload("res://assets/ikon-jenis-mi.png")
 const ICONS := preload("res://assets/ikon-ui.png")
+const STYLE := preload("res://ui_style.gd")
 const INK := Color("#3a2115")
 const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
@@ -19,7 +20,6 @@ const RED := Color("#ad4527")
 # The two front rims share a baseline. Project all positions from that plane.
 const VAT_RECT := Rect2(158, 490, 622, 228)
 const TRAY_RECT := Rect2(801, 490, 353, 228)
-const VANISHING_POINT := Vector2(647, -770)
 const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
 const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
 const NOODLE_PILES := [Rect2(72, 608, 112, 77), Rect2(197, 607, 114, 77)]
@@ -72,14 +72,11 @@ var over_style := StyleBoxFlat.new()
 
 func _ready() -> void:
 	theme.default_font_size = 20
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Arial Rounded MT Bold", "Trebuchet MS", "DejaVu Sans"])
-	font.font_weight = 700
-	theme.default_font = font
-	cream_style = make_panel(PAPER, INK, 3, 16)
+	theme.default_font = STYLE.heavy()
+	cream_style = make_panel(STYLE.ENAMEL, STYLE.COBALT, 3, 999) if embedded else make_panel(PAPER, INK, 3, 16)
 	dark_style = make_panel(GREEN, INK, 3, 14)
-	stripe_style = make_panel(Color("#ffdc76"), Color("#e2ae50"), 1, 11)
-	over_style = make_panel(Color("#f2b7a0"), RED, 2, 11)
+	stripe_style = make_panel(Color("#ffdc76"), STYLE.COBALT, 3, 14)
+	over_style = make_panel(Color("#f5c4b8"), STYLE.PEN_RED, 3, 14)
 	var ui := Control.new()
 	ui.theme = theme
 	add_child(ui)
@@ -111,13 +108,13 @@ func _ready() -> void:
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
 		slot_buttons.append(slot)
-		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, INK, HORIZONTAL_ALIGNMENT_CENTER))
+		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
 	for index in RebusShift.KINDS.size():
 		var kind: String = RebusShift.KINDS[index]
 		var button := add_button(ui, "", noodle_pile_rect(index), Color.TRANSPARENT, Callable(self, "_pick_kind").bind(kind))
 		button.tooltip_text = "Mi " + kind
 		if embedded:
-			add_label(ui, kind, pile_tag_rect(index), 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			add_label(ui, kind, pile_tag_rect(index), 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 		button.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		button.toggle_mode = true
 		# The visible source is the noodle pile on the board. The button only handles input.
@@ -134,7 +131,7 @@ func _ready() -> void:
 		tray_buttons.append(bowl_button)
 		if embedded:
 			var tag := bowl_number_rect(slot_index)
-			add_label(ui, str(slot_index + 1), tag, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			add_label(ui, str(slot_index + 1), tag, 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 	use_bowl = add_button(ui, "Pakai untuk Pak RT", Rect2(988, 398, 214, 60) if embedded else Rect2(746, 626, 208, 45), GREEN, _assign_selected, PAPER)
 	use_bowl.add_theme_font_size_override("font_size", 23 if embedded else 16)
 	if not embedded:
@@ -214,7 +211,12 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	button.size = box.size
 	button.custom_minimum_size = box.size
 	var transparent := color.a == 0.0
-	var border := Color.TRANSPARENT if transparent else INK
+	button.pressed.connect(action)
+	parent.add_child(button)
+	if not transparent:
+		STYLE.enamel_button(button, color == GREEN)
+		return button
+	var border := Color.TRANSPARENT
 	button.add_theme_stylebox_override("normal", make_panel(color, border, 2, 12))
 	button.add_theme_stylebox_override("hover", make_panel(Color(1, 0.9, 0.48, 0.19) if transparent else color.lightened(0.15), border, 2, 12))
 	button.add_theme_stylebox_override("pressed", make_panel(Color(1, 0.88, 0.4, 0.31) if transparent else LIME, border, 2, 12))
@@ -224,15 +226,13 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	button.add_theme_color_override("font_hover_color", ink)
 	button.add_theme_color_override("font_pressed_color", INK if color == PAPER else ink)
 	button.add_theme_color_override("font_disabled_color", ink.lerp(color, 0.52))
-	button.pressed.connect(action)
-	parent.add_child(button)
 	return button
 
 func _depth_scale(y: float) -> float:
-	return (y - VANISHING_POINT.y) / (VAT_RECT.end.y - VANISHING_POINT.y)
+	return CART.depth_scale(y, VAT_RECT.end.y)
 
 func _counter_point(x: float, y: float) -> Vector2:
-	return Vector2(lerpf(VANISHING_POINT.x, x, _depth_scale(y)), y)
+	return Vector2(lerpf(CART.VANISHING_POINT.x, x, _depth_scale(y)), y)
 
 func _row_y(index: int) -> float:
 	return VAT_RECT.position.y + (75.0 if index < 2 else 172.0)
@@ -423,36 +423,15 @@ Mi %s · %s" % [shift.assigned["kind"], shift.status(shift.assigned["ratio"])]
 			hint.text = "Angkat saat matang."
 	queue_redraw()
 
-# Undo the taper painted into each sprite before applying the shared perspective.
-# Each row gives the texture height, horizontal margin and distance from the back rim.
-func _draw_container(texture: Texture2D, box: Rect2, rows: Array[Vector3]) -> void:
-	var previous_left := Vector2.ZERO
-	var previous_right := Vector2.ZERO
-	for i in rows.size():
-		var row := rows[i]
-		var y := box.position.y + row.z
-		var depth := _depth_scale(minf(y, box.end.y))
-		var half_width := box.size.x * depth / (2.0 - 4.0 * row.y)
-		var x := lerpf(VANISHING_POINT.x, box.get_center().x, depth)
-		var left := Vector2(x - half_width, y)
-		var right := Vector2(x + half_width, y)
-		if i > 0:
-			var top := rows[i - 1].x
-			var points := PackedVector2Array([previous_left, previous_right, right, left])
-			var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top), Vector2(1, row.x), Vector2(0, row.x)])
-			draw_polygon(points, PackedColorArray([Color.WHITE]), uv, texture)
-		previous_left = left
-		previous_right = right
-
 func _draw() -> void:
 	if embedded:
 		CART.draw_scene(self, CART.REBUS)
 		CART.draw_shelves(self, CART.REBUS)
-		_draw_container(VAT, VAT_RECT, [
+		CART.draw_surface(self, VAT, VAT_RECT, [
 			Vector3(0.064, 0.039, 0), Vector3(0.086, 0.038, 11),
 			Vector3(0.099, 0.037, 34), Vector3(0.87, 0.002, 228), Vector3(0.95, 0.002, 256),
 		])
-		_draw_container(TRAY, TRAY_RECT, [
+		CART.draw_surface(self, TRAY, TRAY_RECT, [
 			Vector3(0, 0.112, 0), Vector3(0.89, 0.01, 228), Vector3(1, 0.01, 256),
 		])
 		for index in NOODLE_PILES.size():
