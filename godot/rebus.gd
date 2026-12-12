@@ -484,11 +484,14 @@ func _draw() -> void:
 		draw_style_box(_status_style(index), capsule)
 		if not pot.is_empty():
 			var progress := drag_ratio if index == dragged_pot else shift.ratio(index)
-			var bar := Rect2(capsule.position + Vector2(10, 31 if embedded else 29), Vector2(capsule.size.x - 20, 7))
+			# The bar ends where the cooking score reaches 0, so the cursor never stops while points still drop.
+			var bar := Rect2(capsule.position + Vector2(10, 31 if embedded else 29), Vector2(capsule.size.x - 20, 10 if embedded else 7))
+			var full := RebusShift.RUINED_AT
 			draw_rect(bar, Color("#e5cc9d"))
-			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(progress / 1.5, 0.0, 1.0), bar.size.y)), Color("#9a641d"))
-			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.READY_AT / 1.5, 0), Vector2(bar.size.x * (RebusShift.OVER_AT - RebusShift.READY_AT) / 1.5, bar.size.y)), Color("#6e9945"))
-			var cursor := bar.position.x + bar.size.x * clampf(progress / 1.5, 0.0, 1.0)
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(progress / full, 0.0, 1.0), bar.size.y)), Color("#9a641d"))
+			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.READY_AT / full, 0), Vector2(bar.size.x * (RebusShift.OVER_AT - RebusShift.READY_AT) / full, bar.size.y)), Color("#6e9945"))
+			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.OVER_AT / full, 0), Vector2(bar.size.x * (full - RebusShift.OVER_AT) / full, bar.size.y)), Color("#c0553a", 0.55))
+			var cursor := bar.position.x + bar.size.x * clampf(progress / full, 0.0, 1.0)
 			draw_line(Vector2(cursor, bar.position.y - 2), Vector2(cursor, bar.end.y + 2), INK, 3)
 	for slot in RebusShift.TRAY_CAPACITY:
 		var art := bowl_rect(slot)
@@ -507,7 +510,7 @@ func _draw() -> void:
 # Use the cooking clock so each basket pauses and resumes with its timer.
 func _draw_boiling_basket(index: int, art: Rect2, flipped: bool) -> void:
 	var ratio := shift.ratio(index)
-	var seconds := ratio * RebusShift.COOK_SECONDS
+	var seconds := shift.seconds_in(index)
 	var phase := seconds + index * 0.37
 	var heat := smoothstep(0.0, RebusShift.READY_AT, ratio)
 	var late := smoothstep(RebusShift.OVER_AT, RebusShift.OVER_AT + 0.15, ratio)

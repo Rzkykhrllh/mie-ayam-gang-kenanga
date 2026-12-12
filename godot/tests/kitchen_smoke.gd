@@ -99,7 +99,7 @@ func _run() -> void:
 	expect(game.shift.active_order == 2 and not game.ticket_empty.visible, "The remaining ticket stays active after service")
 	game.rebus._pick_kind("Keriting")
 	game.rebus._pick_pot(0)
-	game.shift.advance(11.0)
+	game.shift.advance(14.0)
 	var curly: Dictionary = game.shift.lift(0, 0)
 	expect(not curly.is_empty() and game.shift.assign(int(curly["id"])), "Dimas gets the third bowl")
 	game.go_to(2)
