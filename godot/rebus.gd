@@ -449,7 +449,10 @@ func _draw() -> void:
 			draw_ground_oval(foot, Vector2(art.size.x * 0.33, art.size.y * 0.12), Color(0.12, 0.27, 0.34, 0.42))
 			if picked_pot == index and not pot.is_empty():
 				draw_ground_oval(foot, Vector2(art.size.x * 0.36, art.size.y * 0.17), Color("#faed85"), false)
-			draw_food(cell_for(pot.get("kind", ""), true), art, flipped)
+			if pot.is_empty():
+				draw_food(cell_for("", true), art, flipped)
+			else:
+				_draw_boiling_basket(index, art, flipped)
 	# Status capsules go on top of every basket so the front row never hides the back row's timer.
 	for index in RebusShift.SLOT_COUNT:
 		var pot := shift.pots[index]
@@ -476,6 +479,44 @@ func _draw() -> void:
 		draw_food(preview_cell, art, false)
 		if embedded:
 			draw_style_box(cream_style, bowl_number_rect(slot))
+
+# Use the cooking clock so each basket pauses and resumes with its timer.
+func _draw_boiling_basket(index: int, art: Rect2, flipped: bool) -> void:
+	var ratio := shift.ratio(index)
+	var seconds := ratio * RebusShift.COOK_SECONDS
+	var phase := seconds + index * 0.37
+	var heat := smoothstep(0.0, RebusShift.READY_AT, ratio)
+	var late := smoothstep(RebusShift.OVER_AT, RebusShift.OVER_AT + 0.15, ratio)
+	var strength := 0.45 + heat * 0.55 + late * 0.25
+	art.position.y += (sin(phase * 8.0) * 2.0 + sin(phase * 13.0)) * strength
+	art.position.y += 9.0 * sin(seconds * 15.0) * exp(-seconds * 5.0)
+	draw_food(cell_for(shift.pots[index]["kind"], true), art, flipped)
+
+	var surface := art.get_center() + art.size * Vector2(-0.09 if flipped else 0.09, 0.12)
+	var unit := art.size.x / 180.0
+	draw_set_transform(surface, 0, Vector2.ONE * unit)
+	for bubble in 12:
+		var age := fposmod(phase * (1.3 + 0.17 * (bubble % 4)) + bubble * 0.61, 1.0)
+		var angle := bubble * 2.4
+		var point := Vector2(cos(angle) * 48, sin(angle) * 19 - age * 18)
+		var radius := (3.0 + bubble % 4) * sin(age * PI) * strength
+		if radius < 0.6:
+			continue
+		draw_circle(point, radius, Color("#a7eaff69"))
+		draw_circle(point, radius, Color("#fffce1da"), false, 1.4, true)
+		draw_circle(point - Vector2.ONE * radius * 0.34, radius * 0.26, Color.WHITE)
+	for strand in 3:
+		var points := PackedVector2Array()
+		var colors := PackedColorArray()
+		for step in 17:
+			var t := step / 16.0
+			var wave := sin(t * 7.5 - phase * 4.0 + strand * 2.1)
+			var x := (strand - 1) * (22.0 + t * 9.0) + wave * (3.0 + t * 6.0)
+			var y := -10.0 - t * (52.0 + heat * 32.0 + 9.0 * sin(phase * 3.0 + strand))
+			points.append(Vector2(x, y))
+			colors.append(Color(1.0, 0.98 - late * 0.13, 0.9 - late * 0.22, sin(t * PI) * 0.52 * strength))
+		draw_polyline_colors(points, colors, 4.0 + heat * 3.0, true)
+	draw_set_transform(Vector2.ZERO)
 
 func _status_style(index: int) -> StyleBoxFlat:
 	var pot := shift.pots[index]
