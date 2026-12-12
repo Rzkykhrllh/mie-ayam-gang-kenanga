@@ -16,11 +16,10 @@ const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
-# Ground points are calibrated to the water and wooden tray in meja-rebus.png.
-const VAT_RECT := Rect2(150, 470, 640, 296)
-const BACK_BASKET := Vector2(146, 124)
-const FRONT_BASKET := Vector2(164, 136)
-const CART_BOWLS := [Vector2(0.706, 0.642), Vector2(0.814, 0.642), Vector2(0.701, 0.766), Vector2(0.819, 0.766)]
+# The two front rims share a baseline. Project all positions from that plane.
+const VAT_RECT := Rect2(158, 490, 622, 228)
+const TRAY_RECT := Rect2(801, 490, 353, 228)
+const VANISHING_POINT := Vector2(647, -770)
 const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
 const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
 const NOODLE_PILES := [Rect2(72, 608, 112, 77), Rect2(197, 607, 114, 77)]
@@ -107,7 +106,7 @@ func _ready() -> void:
 		bowl_state = add_label(ui, "", Rect2(735, 588, 230, 34), 15, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	for index in RebusShift.SLOT_COUNT:
 		var art := basket_rect(index)
-		var target := art.grow_individual(0, -31, 0, -11) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
+		var target := art.grow_individual(0, -39, 0, -7) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
 		var slot := add_button(ui, "", target, Color.TRANSPARENT, Callable(self, "_pick_pot").bind(index))
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
@@ -130,7 +129,7 @@ func _ready() -> void:
 	lift_button = add_button(ui, "Angkat", Rect2(842, 398, 136, 60) if embedded else Rect2(573, 640, 123, 42), PAPER, _lift)
 	lift_button.add_theme_font_size_override("font_size", 23 if embedded else 16)
 	for slot_index in RebusShift.TRAY_CAPACITY:
-		var bowl_button := add_button(ui, "", bowl_rect(slot_index).grow_individual(-4, -14, -4, -14) if embedded else bowl_rect(slot_index).grow(-4), Color.TRANSPARENT, Callable(self, "_select_bowl").bind(slot_index))
+		var bowl_button := add_button(ui, "", bowl_rect(slot_index).grow_individual(-4, -12, -4, -12) if embedded else bowl_rect(slot_index).grow(-4), Color.TRANSPARENT, Callable(self, "_select_bowl").bind(slot_index))
 		bowl_button.set_drag_forwarding(Callable(), Callable(self, "_can_drop_basket").bind(slot_index), Callable(self, "_drop_basket").bind(slot_index))
 		tray_buttons.append(bowl_button)
 		if embedded:
@@ -229,40 +228,50 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	parent.add_child(button)
 	return button
 
+func _depth_scale(y: float) -> float:
+	return (y - VANISHING_POINT.y) / (VAT_RECT.end.y - VANISHING_POINT.y)
+
+func _counter_point(x: float, y: float) -> Vector2:
+	return Vector2(lerpf(VANISHING_POINT.x, x, _depth_scale(y)), y)
+
+func _row_y(index: int) -> float:
+	return VAT_RECT.position.y + (75.0 if index < 2 else 172.0)
+
 func basket_rect(index: int) -> Rect2:
 	if embedded:
-		var back := index < 2
-		var size := BACK_BASKET if back else FRONT_BASKET
-		var inset := 139.0 if back else 121.0
-		var center_in_vat := Vector2(inset if index % 2 == 0 else VAT_RECT.size.x - inset, 83 if back else 177)
-		return Rect2(VAT_RECT.position + center_in_vat - size / 2, size)
+		var y := _row_y(index)
+		var size := Vector2(165, 144) * _depth_scale(y)
+		var x := VAT_RECT.get_center().x + (-194 if index % 2 == 0 else 194)
+		return Rect2(_counter_point(x, y) - size * Vector2(0.5, 0.62), size)
 	var dimensions := Vector2(149, 99) if index < 2 else Vector2(161, 108)
 	var center: Vector2 = SPOTS[index]
 	return Rect2(center - dimensions * 0.5, dimensions)
 
 func bowl_rect(index: int) -> Rect2:
 	if embedded:
-		var pos: Vector2 = CART_BOWLS[index]
-		return CART.prop_box(pos.x, pos.y, 0.092, 0.092 * CART.WIDTH / CART.COOK_HEIGHT)
+		var y := _row_y(index)
+		var size := Vector2(140, 120) * _depth_scale(y)
+		var x := TRAY_RECT.get_center().x + (-84 if index % 2 == 0 else 84)
+		return Rect2(_counter_point(x, y) - size * Vector2(0.5, 0.535), size)
 	var dimensions := Vector2(99, 78) if index < 2 else Vector2(110, 89)
 	var center: Vector2 = TRAY_SLOTS[index]
 	return Rect2(center - dimensions * 0.5, dimensions)
 
 func basket_flipped(index: int) -> bool:
-	return index == 1 or index == 2
+	return index % 2 == 0 if embedded else (index == 1 or index == 2)
 
 func bowl_number_rect(index: int) -> Rect2:
 	var center := bowl_rect(index).get_center()
 	if embedded:
-		return Rect2(center.x - 17, center.y + 23, 34, 32)
+		return Rect2(center.x - 17, center.y + 21, 34, 32)
 	return Rect2(center.x - 13, center.y + 38, 26, 24)
 
 func status_rect(index: int) -> Rect2:
 	if embedded:
-		var center := basket_rect(index).get_center()
-		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 98.0
-		var x_center := VAT_RECT.get_center().x + (-54 if index % 2 == 0 else 54)
-		return Rect2(x_center - width * 0.5, center.y - 1, width, 30)
+		var y := _row_y(index)
+		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 90.0
+		var x_center := _counter_point(VAT_RECT.get_center().x + (-58 if index % 2 == 0 else 58), y).x
+		return Rect2(x_center - width * 0.5, y - 15, width, 30)
 	var x := 62.0 if index % 2 == 0 else 609.0
 	return Rect2(x, SPOTS[index].y + 11, 84, 24)
 
@@ -414,20 +423,38 @@ Mi %s · %s" % [shift.assigned["kind"], shift.status(shift.assigned["ratio"])]
 			hint.text = "Angkat saat matang."
 	queue_redraw()
 
-# Narrow the back rim to follow the perspective of the adjacent tray.
-func _draw_vat() -> void:
-	var top := VAT_RECT.position
-	var bottom := VAT_RECT.end
-	var inset := Vector2(36, 0)
-	var corners := PackedVector2Array([top + inset, Vector2(bottom.x, top.y) - inset, bottom, Vector2(top.x, bottom.y)])
-	draw_polygon(corners, PackedColorArray([Color.WHITE]), PackedVector2Array([Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.DOWN]), VAT)
+# Undo the taper painted into each sprite before applying the shared perspective.
+# Each row gives the texture height, horizontal margin and distance from the back rim.
+func _draw_container(texture: Texture2D, box: Rect2, rows: Array[Vector3]) -> void:
+	var previous_left := Vector2.ZERO
+	var previous_right := Vector2.ZERO
+	for i in rows.size():
+		var row := rows[i]
+		var y := box.position.y + row.z
+		var depth := _depth_scale(minf(y, box.end.y))
+		var half_width := box.size.x * depth / (2.0 - 4.0 * row.y)
+		var x := lerpf(VANISHING_POINT.x, box.get_center().x, depth)
+		var left := Vector2(x - half_width, y)
+		var right := Vector2(x + half_width, y)
+		if i > 0:
+			var top := rows[i - 1].x
+			var points := PackedVector2Array([previous_left, previous_right, right, left])
+			var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top), Vector2(1, row.x), Vector2(0, row.x)])
+			draw_polygon(points, PackedColorArray([Color.WHITE]), uv, texture)
+		previous_left = left
+		previous_right = right
 
 func _draw() -> void:
 	if embedded:
 		CART.draw_scene(self, CART.REBUS)
 		CART.draw_shelves(self, CART.REBUS)
-		_draw_vat()
-		draw_texture_rect(TRAY, CART.contained(TRAY, CART.prop_box(0.76, 0.72, 0.28, 0.43)), false)
+		_draw_container(VAT, VAT_RECT, [
+			Vector3(0.064, 0.039, 0), Vector3(0.086, 0.038, 11),
+			Vector3(0.099, 0.037, 34), Vector3(0.87, 0.002, 228), Vector3(0.95, 0.002, 256),
+		])
+		_draw_container(TRAY, TRAY_RECT, [
+			Vector3(0, 0.112, 0), Vector3(0.89, 0.01, 228), Vector3(1, 0.01, 256),
+		])
 		for index in NOODLE_PILES.size():
 			var pile := noodle_pile_rect(index)
 			var foot := CART.TOP + CART.COOK_HEIGHT * 0.485 - CART.SHELF_TOP * 0.45
@@ -457,7 +484,7 @@ func _draw() -> void:
 		var art := basket_rect(index)
 		var pot := shift.pots[index]
 		var flipped := basket_flipped(index)
-		var foot := art.get_center() + Vector2(0, art.size.y * 0.38)
+		var foot := art.get_center() + Vector2(0, art.size.y * 0.34)
 		if drag_kind == "noodle" and pot.is_empty():
 			draw_ground_oval(foot, Vector2(52, 22), Color(1, 0.87, 0.41, 0.23))
 			draw_ground_oval(foot, Vector2(52, 22), Color("#fff0a1"), false)
@@ -568,6 +595,18 @@ static func strainer_art(kind: String) -> AtlasTexture:
 func _draw_strainer(kind: String, art: Rect2, flipped: bool) -> void:
 	draw_set_transform(art.get_center(), 0, Vector2(-1 if flipped else 1, 1))
 	draw_texture_rect(strainer_art(kind), Rect2(-art.size * 0.5, art.size), false)
+	if embedded:
+		# Tint only the mesh below the front lip.
+		var lip := PackedVector2Array()
+		var mesh := PackedVector2Array()
+		for step in 25:
+			var angle := lerpf(0.22, PI - 0.22, step / 24.0)
+			var point := art.size * Vector2(0.48 * cos(angle), 0.12 + 0.275 * sin(angle))
+			lip.append(point)
+			mesh.append(point + Vector2(0, art.size.y * 0.085 * sin(angle)))
+		mesh.reverse()
+		draw_colored_polygon(lip + mesh, Color("#87bbd6ce"))
+		draw_polyline(lip, Color("#d6f7ff"), 1.8, true)
 	draw_set_transform(Vector2.ZERO)
 
 func ready_stock() -> Array[Dictionary]:
