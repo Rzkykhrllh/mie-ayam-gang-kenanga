@@ -32,9 +32,9 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 | K-00a | Merge PR #6 ke `godot-prototype` | XS | Selesai | Rzkykhrllh | — |
 | K-00b | Perbaiki `capture_stations.gd` yang macet | S | Belum diambil | — | K-00a |
 | **K-01** | **Waktu rebus per jenis mi** | | | | |
-| K-01a | Waktu dan bar rebus per jenis mi | M | Selesai (belum PR) | Rzkykhrllh | — |
-| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Dikerjakan | Rzkykhrllh | K-00a |
-| K-01c | PR waktu rebus ke `godot-prototype` | XS | Belum diambil | Rzkykhrllh | K-01b |
+| K-01a | Waktu dan bar rebus per jenis mi | M | Review | Rzkykhrllh | — |
+| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Review | Rzkykhrllh | K-00a |
+| K-01c | PR waktu rebus ke `godot-prototype` | XS | Dikerjakan | Rzkykhrllh | K-01b |
 | **K-02** | **Tombol stasiun di bawah** | | | | |
 | K-02a | Kertas di baris bawah jadi tombol enamel | S | Belum diambil | — | K-00a |
 | K-02b | Pembeda warna per stasiun | XS | Belum diambil | — | K-02a |
@@ -109,7 +109,7 @@ PR #4 (gaya Bon & seng) di-merge ke `fix/shift-feedback`, bukan ke `godot-protot
 
 ### K-01a · Waktu dan bar rebus per jenis mi
 
-- **Ukuran:** M · **Status:** Selesai di `improve/kenanga-polish`, belum PR · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
+- **Ukuran:** M · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
 - **File:** `godot/shift.gd`, `godot/kitchen_shift.gd`, `godot/rebus.gd`, `godot/tests/rebus_smoke.gd`
 
 - [x] `RebusShift.COOK_TIMES` menyimpan waktu siap, pas, dan habis untuk tiap jenis mi.
@@ -129,20 +129,20 @@ $K advance 6;  $K ui    # Saringan 1: Siap, Saringan 2: Kelewat
 
 ### K-01b · Kapsul Rebus memakai `ui_style.gd`
 
-- **Ukuran:** S · **Status:** Dikerjakan · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
+- **Ukuran:** S · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
 - **File:** `godot/rebus.gd`
 
 Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px, ekor penunjuk saringan, bar cekung, tab kobalt). Warnanya masih didefinisikan sendiri di `rebus.gd`. Setelah #6 masuk, sudah ada gaya bersama di `ui_style.gd`.
 
-- [ ] Branch di-rebase ke `godot-prototype` setelah K-00a.
-- [ ] Kapsul dan bar memakai warna dan material dari `ui_style.gd`. Tidak ada konstanta enamel ganda di `rebus.gd`.
-- [ ] Spacing grid 8 px, ekor penunjuk, dan bar cekung tetap ada.
+- [x] Branch di-rebase ke `godot-prototype` setelah K-00a.
+- [x] Kapsul dan bar memakai warna dan material dari `ui_style.gd`. Tidak ada konstanta enamel ganda di `rebus.gd`.
+- [x] Spacing grid 8 px, ekor penunjuk, dan bar cekung tetap ada.
 
 ### K-01c · PR waktu rebus ke `godot-prototype`
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
+- **Ukuran:** XS · **Status:** Dikerjakan · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
 
-- [ ] PR berisi K-01a dan K-01b, dengan screenshot Rebus sebelum dan sesudah.
+- [x] PR berisi K-01a dan K-01b, dengan screenshot Rebus sebelum dan sesudah.
 - [ ] PR di-merge ke `godot-prototype`.
 
 ---
