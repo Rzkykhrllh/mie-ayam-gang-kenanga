@@ -17,6 +17,18 @@ const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
+# Status capsule on an 8 px grid: padding, label, gap, bar, padding.
+const CAPSULE_PAD := 8.0
+const CAPSULE_LABEL_H := 20.0
+const CAPSULE_GAP := 6.0
+const CAPSULE_BAR_H := 8.0
+const CAPSULE_WIDTH := 80.0
+const CAPSULE_TAIL := 8.0
+# The bottom rim is thicker so the plate reads as raised; the bar keeps 8 px above it.
+const CAPSULE_RIM := 3.0
+# Status tints for the enamel plate. Rim, ink and the plate itself come from ui_style.gd.
+const ENAMEL_READY := Color("#fbe3a0")
+const ENAMEL_OVER := Color("#f3c6b6")
 # The two front rims share a baseline. Project all positions from that plane.
 const VAT_RECT := Rect2(158, 490, 622, 228)
 const TRAY_RECT := Rect2(801, 490, 353, 228)
@@ -45,6 +57,7 @@ var pending_bowl_id := -1
 var drag_kind := ""
 var dragged_pot := -1
 var drag_ratio := 0.0
+var drag_seconds := 0.0
 var backgrounded := false
 var save_path := RebusSaveSlot.PATH
 var slot_buttons: Array[Button] = []
@@ -64,6 +77,13 @@ var cream_style := StyleBoxFlat.new()
 var dark_style := StyleBoxFlat.new()
 var stripe_style := StyleBoxFlat.new()
 var over_style := StyleBoxFlat.new()
+var bar_track_style := StyleBoxFlat.new()
+var bar_frame_style := StyleBoxFlat.new()
+var bar_pin_style := StyleBoxFlat.new()
+var plate_style := StyleBoxFlat.new()
+var plate_ready_style := StyleBoxFlat.new()
+var plate_over_style := StyleBoxFlat.new()
+var plate_shadow_style := StyleBoxFlat.new()
 
 @onready var lift_rig: Node2D = $LiftRig
 @onready var lift_sprite: Sprite2D = $LiftRig/Basket
@@ -77,6 +97,16 @@ func _ready() -> void:
 	dark_style = make_panel(GREEN, INK, 3, 14)
 	stripe_style = make_panel(Color("#ffdc76"), STYLE.COBALT, 3, 14)
 	over_style = make_panel(Color("#f5c4b8"), STYLE.PEN_RED, 3, 14)
+	plate_style = make_plate(STYLE.ENAMEL, STYLE.COBALT)
+	plate_ready_style = make_plate(ENAMEL_READY, STYLE.COBALT)
+	plate_over_style = make_plate(ENAMEL_OVER, STYLE.PEN_RED)
+	plate_shadow_style = make_panel(Color(0.03, 0.14, 0.2, 0.3), Color.TRANSPARENT, 0, 14)
+	plate_shadow_style.shadow_color = Color(0.03, 0.14, 0.2, 0.22)
+	plate_shadow_style.shadow_size = 5
+	bar_track_style = make_panel(Color("#d6c9ab"), Color.TRANSPARENT, 0, 4)
+	bar_frame_style = make_panel(Color.TRANSPARENT, Color(STYLE.COBALT_DARK, 0.35), 1, 4)
+	bar_frame_style.draw_center = false
+	bar_pin_style = make_panel(STYLE.COBALT, STYLE.COBALT_DARK, 1, 2)
 	var ui := Control.new()
 	ui.theme = theme
 	add_child(ui)
@@ -108,7 +138,8 @@ func _ready() -> void:
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
 		slot_buttons.append(slot)
-		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
+		slot_labels.append(add_label(ui, "", status_rect(index), 16 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
+		slot_labels[-1].vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for index in RebusShift.KINDS.size():
 		var kind: String = RebusShift.KINDS[index]
 		var button := add_button(ui, "", noodle_pile_rect(index), Color.TRANSPARENT, Callable(self, "_pick_kind").bind(kind))
@@ -176,10 +207,22 @@ func _notification(what: int) -> void:
 		drag_kind = ""
 		dragged_pot = -1
 		drag_ratio = 0.0
+		drag_seconds = 0.0
 		sync()
 	elif what == NOTIFICATION_WM_CLOSE_REQUEST and not embedded and is_node_ready():
 		if not is_instance_valid(resume_panel):
 			_save_if_started()
+
+# A raised enamel plate: rim all round, thicker at the bottom.
+# The shared enamel plate from ui_style.gd, with a thinner rim so the small capsule
+# keeps its 8 px grid.
+func make_plate(color: Color, rim: Color) -> StyleBoxFlat:
+	var plate := STYLE.enamel(false, 14)
+	plate.bg_color = color
+	plate.border_color = rim
+	plate.set_border_width_all(3)
+	plate.border_width_bottom = 3 + int(CAPSULE_RIM)
+	return plate
 
 func make_panel(color: Color, border: Color, width: int, radius: int) -> StyleBoxFlat:
 	var panel := StyleBoxFlat.new()
@@ -269,11 +312,28 @@ func bowl_number_rect(index: int) -> Rect2:
 func status_rect(index: int) -> Rect2:
 	if embedded:
 		var y := _row_y(index)
-		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 90.0
-		var x_center := _counter_point(VAT_RECT.get_center().x + (-58 if index % 2 == 0 else 58), y).x
-		return Rect2(x_center - width * 0.5, y - 15, width, 30)
+		if shift.pots[index].is_empty():
+			var width := 36.0 if drag_kind != "noodle" else 90.0
+			var chip_x := _counter_point(VAT_RECT.get_center().x + (-58 if index % 2 == 0 else 58), y).x
+			return Rect2(chip_x - width * 0.5, y - 15, width, 30)
+		# Cooking capsules keep 12+ px from their basket and 16+ px from each other.
+		var height := CAPSULE_PAD * 2 + CAPSULE_LABEL_H + CAPSULE_GAP + CAPSULE_BAR_H + CAPSULE_RIM
+		var x_center := _counter_point(VAT_RECT.get_center().x + (-53.5 if index % 2 == 0 else 53.5), y).x
+		return Rect2(x_center - CAPSULE_WIDTH * 0.5, y - height * 0.5, CAPSULE_WIDTH, height)
 	var x := 62.0 if index % 2 == 0 else 609.0
 	return Rect2(x, SPOTS[index].y + 11, 84, 24)
+
+func status_label_rect(index: int) -> Rect2:
+	var capsule := status_rect(index)
+	if not embedded or shift.pots[index].is_empty():
+		return capsule
+	return Rect2(capsule.position.x, capsule.position.y + CAPSULE_PAD, capsule.size.x, CAPSULE_LABEL_H)
+
+func status_bar_rect(index: int) -> Rect2:
+	var capsule := status_rect(index)
+	if not embedded:
+		return Rect2(capsule.position + Vector2(10, 29), Vector2(capsule.size.x - 20, 7))
+	return Rect2(capsule.position.x + CAPSULE_PAD, capsule.end.y - CAPSULE_PAD - CAPSULE_RIM - CAPSULE_BAR_H, capsule.size.x - CAPSULE_PAD * 2, CAPSULE_BAR_H)
 
 func noodle_icon_texture(curly: bool) -> AtlasTexture:
 	var half_width := NOODLE_ICONS.get_width() * 0.5
@@ -346,6 +406,7 @@ func _begin_basket_drag(_position: Vector2, index: int) -> Variant:
 	drag_kind = "basket"
 	dragged_pot = index
 	drag_ratio = shift.ratio(index)
+	drag_seconds = shift.seconds_in(index)
 	slot_buttons[index].set_drag_preview(_drag_image(strainer_art(shift.pots[index]["kind"]), 174))
 	sync()
 	return {"drag": "basket", "pot": index}
@@ -368,15 +429,19 @@ func sync() -> void:
 			slot_buttons[index].tooltip_text = "Saringan %d" % (index + 1)
 			slot_labels[index].text = "Taruh mi" if drag_kind == "noodle" else (str(index + 1) if embedded else "+ Isi")
 			if embedded:
-				slot_labels[index].position = status_rect(index).position
-				slot_labels[index].size = status_rect(index).size
+				slot_labels[index].add_theme_color_override("font_color", STYLE.COBALT_DARK)
+			if embedded:
+				slot_labels[index].position = status_label_rect(index).position
+				slot_labels[index].size = status_label_rect(index).size
 		else:
 			var amount := shift.ratio(index)
 			var status := "Rebus" if amount < RebusShift.READY_AT else ("Siap angkat" if amount <= RebusShift.OVER_AT else "Kelewat")
 			slot_labels[index].text = "Diangkat" if index == dragged_pot else ("Siap" if embedded and status == "Siap angkat" else status)
 			if embedded:
-				slot_labels[index].position = status_rect(index).position
-				slot_labels[index].size = status_rect(index).size
+				slot_labels[index].add_theme_color_override("font_color", STYLE.PEN_RED if status == "Kelewat" and index != dragged_pot else STYLE.COBALT_DARK)
+			if embedded:
+				slot_labels[index].position = status_label_rect(index).position
+				slot_labels[index].size = status_label_rect(index).size
 			slot_buttons[index].mouse_default_cursor_shape = Control.CURSOR_DRAG
 			slot_buttons[index].tooltip_text = "Mi " + str(pot["kind"])
 		slot_buttons[index].disabled = lift_running or is_instance_valid(resume_panel)
@@ -479,20 +544,20 @@ func _draw() -> void:
 	for index in RebusShift.SLOT_COUNT:
 		var pot := shift.pots[index]
 		var capsule := status_rect(index)
-		if embedded and not pot.is_empty():
-			capsule.size.y += 14
-		draw_style_box(_status_style(index), capsule)
+		var style := _status_style(index)
+		if embedded:
+			# Soft shadow on the water under the plate, then the tail, then the plate itself.
+			draw_style_box(plate_shadow_style, Rect2(capsule.position + Vector2(2, 5), capsule.size))
+			if not pot.is_empty():
+				_draw_capsule_tail(capsule, index % 2 == 0, style)
+		draw_style_box(style, capsule)
+		if embedded:
+			# Glaze highlight along the top of the enamel.
+			var glaze_y := capsule.position.y + 5.0
+			draw_line(Vector2(capsule.position.x + 12, glaze_y), Vector2(capsule.end.x - 12, glaze_y), Color(1, 1, 1, 0.6), 2.0, true)
 		if not pot.is_empty():
-			var progress := drag_ratio if index == dragged_pot else shift.ratio(index)
-			# The bar ends where the cooking score reaches 0, so the cursor never stops while points still drop.
-			var bar := Rect2(capsule.position + Vector2(10, 31 if embedded else 29), Vector2(capsule.size.x - 20, 10 if embedded else 7))
-			var full := RebusShift.RUINED_AT
-			draw_rect(bar, Color("#e5cc9d"))
-			draw_rect(Rect2(bar.position, Vector2(bar.size.x * clampf(progress / full, 0.0, 1.0), bar.size.y)), Color("#9a641d"))
-			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.READY_AT / full, 0), Vector2(bar.size.x * (RebusShift.OVER_AT - RebusShift.READY_AT) / full, bar.size.y)), Color("#6e9945"))
-			draw_rect(Rect2(bar.position + Vector2(bar.size.x * RebusShift.OVER_AT / full, 0), Vector2(bar.size.x * (full - RebusShift.OVER_AT) / full, bar.size.y)), Color("#c0553a", 0.55))
-			var cursor := bar.position.x + bar.size.x * clampf(progress / full, 0.0, 1.0)
-			draw_line(Vector2(cursor, bar.position.y - 2), Vector2(cursor, bar.end.y + 2), INK, 3)
+			var seconds := drag_seconds if index == dragged_pot else shift.seconds_in(index)
+			_draw_cook_bar(status_bar_rect(index), seconds, RebusShift.COOK_TIMES[pot["kind"]])
 	for slot in RebusShift.TRAY_CAPACITY:
 		var art := bowl_rect(slot)
 		var foot := art.get_center() + Vector2(0, art.size.y * 0.37)
@@ -506,6 +571,40 @@ func _draw() -> void:
 			draw_texture_rect(bowl_art(bowl["kind"]), art, false)
 		if embedded:
 			draw_style_box(cream_style, bowl_number_rect(slot))
+
+# Cooking bar in seconds for this noodle: cream while raw, green while perfect, red while
+# overcooking, ending where the cooking score reaches 0. A slim pin marks the basket's time.
+func _draw_cook_bar(bar: Rect2, seconds: float, times: Dictionary) -> void:
+	var total := float(times["ruined"])
+	var ready_x := bar.position.x + bar.size.x * float(times["ready"]) / total
+	var over_x := bar.position.x + bar.size.x * float(times["over"]) / total
+	var pin_x := bar.position.x + bar.size.x * clampf(seconds / total, 0.0, 1.0)
+	# A groove pressed into the enamel: muted paint zones, a shadow along the top
+	# edge and a light catch along the bottom.
+	draw_style_box(bar_track_style, bar)
+	draw_rect(Rect2(ready_x, bar.position.y, over_x - ready_x, bar.size.y), Color("#7d9a4c"))
+	draw_rect(Rect2(over_x, bar.position.y, bar.end.x - over_x - 2, bar.size.y), Color("#c4694f"))
+	draw_rect(Rect2(bar.position + Vector2(2, 0), Vector2(maxf(0.0, pin_x - bar.position.x - 2), bar.size.y)), Color("#3b2a14", 0.22))
+	draw_rect(Rect2(bar.position + Vector2(2, 0), Vector2(bar.size.x - 4, 2)), Color("#3b2a14", 0.28))
+	draw_line(Vector2(bar.position.x + 3, bar.end.y + 1), Vector2(bar.end.x - 3, bar.end.y + 1), Color(1, 1, 1, 0.7), 1.0)
+	draw_style_box(bar_frame_style, bar)
+	# A cobalt tab marks the time; it overhangs the groove by 3 px, inside the plate padding.
+	var pin := Rect2(pin_x - 3, bar.position.y - 3, 6, bar.size.y + 6)
+	draw_style_box(bar_pin_style, pin)
+	draw_line(pin.position + Vector2(2, 2), Vector2(pin.position.x + 2, pin.end.y - 2), Color(1, 1, 1, 0.45), 1.0)
+
+# A short tail on the capsule's outer side points at the basket it belongs to.
+func _draw_capsule_tail(capsule: Rect2, points_left: bool, style: StyleBoxFlat) -> void:
+	var side := capsule.position.x if points_left else capsule.end.x
+	var out := -CAPSULE_TAIL if points_left else CAPSULE_TAIL
+	var mid := capsule.get_center().y
+	var tip := Vector2(side + out, mid)
+	var top := Vector2(side - out * 0.5, mid - 7)
+	var bottom := Vector2(side - out * 0.5, mid + 7)
+	draw_colored_polygon(PackedVector2Array([top, tip, bottom]), style.bg_color)
+	var width := float(style.border_width_left)
+	if width > 0.0:
+		draw_polyline(PackedVector2Array([top, tip, bottom]), style.border_color, width, true)
 
 # Use the cooking clock so each basket pauses and resumes with its timer.
 func _draw_boiling_basket(index: int, art: Rect2, flipped: bool) -> void:
@@ -547,12 +646,14 @@ func _draw_boiling_basket(index: int, art: Rect2, flipped: bool) -> void:
 
 func _status_style(index: int) -> StyleBoxFlat:
 	var pot := shift.pots[index]
-	if not embedded or pot.is_empty() or index == dragged_pot:
+	if not embedded:
 		return cream_style
+	if pot.is_empty() or index == dragged_pot:
+		return plate_style
 	var amount := shift.ratio(index)
 	if amount > RebusShift.OVER_AT:
-		return over_style
-	return stripe_style if amount >= RebusShift.READY_AT else cream_style
+		return plate_over_style
+	return plate_ready_style if amount >= RebusShift.READY_AT else plate_style
 
 func draw_ground_oval(center: Vector2, radii: Vector2, color: Color, filled := true) -> void:
 	draw_set_transform(center, 0, Vector2(1, radii.y / radii.x))
