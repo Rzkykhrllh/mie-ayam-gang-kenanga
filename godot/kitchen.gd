@@ -2,6 +2,7 @@ extends Node2D
 
 const REBUS := preload("res://rebus.tscn")
 const CART := preload("res://cart_view.gd")
+const STYLE := preload("res://ui_style.gd")
 const BOARD := preload("res://assets/gerobak/talenan.webp")
 const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
 const FOOD := preload("res://assets/mie-dan-topping.png")
@@ -52,10 +53,11 @@ const DOCK_H := 72.0
 const EDGE := 14.0
 const TICKET_COLUMN := 222.0
 const TICKET_TAB := Vector2(206, 52)
+# First rule line under the ticket title; every row then takes one line of the pad.
+const TICKET_ROWS_Y := 58.0
 const SCENE_BUTTON_H := 60.0
 # Scene-space rows (top, bottom) each station keeps in view: Pesan, Rebus, Isian, Sajikan.
 const FOCUS := [Vector2(146, 656), Vector2(300, 772), Vector2(322, 786), Vector2(146, 656)]
-const CHIP := Color("#1c2d20d9")
 const INK := Color("#3a2115")
 const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
@@ -83,6 +85,7 @@ var stage_ui: Control
 var hud: Control
 var modal: Control
 var clock: Label
+var cash: Label
 var order_tabs: Array[Button] = []
 var nav: Array[Button] = []
 var notice_box: Panel
@@ -116,7 +119,7 @@ func _ready() -> void:
 	rebus.save_path = save_path
 	add_child(rebus)
 	rebus.bowl_assigned.connect(func() -> void: go_to(2))
-	paper_panel = rebus.make_panel(PAPER, INK, 3, 15)
+	paper_panel = STYLE.pad(6)
 	stage_ui = Control.new()
 	stage_ui.theme = rebus.theme
 	add_child(stage_ui)
@@ -140,7 +143,7 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(hud)
 	# The dock blocks input so scene controls framed out of view cannot be tapped.
-	_panel(hud, dock_rect, rebus.make_panel(CART.DOCK, CART.DOCK, 0, 0)).mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel(hud, dock_rect, STYLE.flat(STYLE.WOOD_DARK)).mouse_filter = Control.MOUSE_FILTER_STOP
 	_build_dock()
 	_make_ticket()
 	_build_overlay()
@@ -174,38 +177,48 @@ func _build_overlay() -> void:
 	overlay_ui = Control.new()
 	overlay_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(overlay_ui)
-	var clock_box := _panel(overlay_ui, Rect2(EDGE, EDGE, 228, 44), rebus.make_panel(CHIP, CHIP, 0, 12))
-	_add_sprite(clock_box, _art(ICONS, Vector2i(1, 1), 512), Rect2(8, 6, 32, 32))
-	clock = rebus.add_label(clock_box, "", Rect2(44, 2, 178, 40), 18, PAPER, HORIZONTAL_ALIGNMENT_LEFT)
-	var reset := _flat_button(overlay_ui, "Ulangi", Rect2(EDGE + 236, EDGE, 100, 44), CHIP, _confirm_reset, PAPER)
-	reset.add_theme_font_size_override("font_size", 17)
-	notice_box = _panel(overlay_ui, Rect2(EDGE + 352, EDGE, 380, 44), rebus.make_panel(CHIP, CHIP, 0, 12))
-	notice_label = rebus.add_label(notice_box, "", Rect2(10, 2, 360, 40), 17, PAPER, HORIZONTAL_ALIGNMENT_CENTER, true)
+	# The cash chip tucks under the round clock plate, so it is added first.
+	var cash_box := _panel(overlay_ui, Rect2(EDGE + 56, EDGE + 12, 170, 50), STYLE.enamel(false, 14))
+	_cash_tin(cash_box, Vector2(26, 11))
+	cash = rebus.add_label(cash_box, "", Rect2(62, 2, 104, 42), 20, STYLE.INK)
+	var clock_box := _panel(overlay_ui, Rect2(EDGE, EDGE - 2, 74, 74), STYLE.enamel(false, 999))
+	clock = rebus.add_label(clock_box, "", Rect2(0, 0, 74, 70), 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
+	var reset := _flat_button(overlay_ui, "Ulangi", Rect2(EDGE + 238, EDGE + 12, 100, 50), PAPER, _confirm_reset)
+	reset.add_theme_font_size_override("font_size", 18)
+	var note := STYLE.pad(10)
+	note.border_color = STYLE.COBALT
+	note.set_border_width_all(2)
+	notice_box = _panel(overlay_ui, Rect2(EDGE + 352, EDGE + 12, 380, 50), note)
+	notice_label = rebus.add_label(notice_box, "", Rect2(10, 2, 360, 46), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	notice_label.add_theme_font_override("font", STYLE.hand())
 	notice_box.hide()
+
+# A small tin cash box, the kind a gerobak keeps under the counter.
+func _cash_tin(parent: Control, at: Vector2) -> void:
+	var body: StyleBoxFlat = rebus.make_panel(Color("#c3cad1"), Color("#5b6570"), 2, 5)
+	_panel(parent, Rect2(at, Vector2(30, 24)), body)
+	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
 func _build_dock() -> void:
 	var gap := 8.0
 	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
 	for index in KitchenShift.STATIONS.size():
 		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + 8, width, DOCK_H - 16)
-		var stage_button := _flat_button(hud, "", box, CART.DOCK, Callable(self, "go_to").bind(index), PAPER)
+		var stage_button := _flat_button(hud, "", box, PAPER, Callable(self, "go_to").bind(index))
 		stage_button.toggle_mode = true
+		for state in ["pressed", "hover_pressed"]:
+			stage_button.add_theme_stylebox_override(state, STYLE.enamel(true, 16, true))
 		var name_text: String = KitchenShift.STATIONS[index]
 		var label_width := (rebus.theme.default_font as Font).get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x + 2
 		var start_x := (width - 46.0 - label_width) * 0.5
 		_add_sprite(stage_button, _art(ICONS, STATION_ICONS[index], 512), Rect2(start_x, (box.size.y - 38) * 0.5, 38, 38))
-		rebus.add_label(stage_button, name_text, Rect2(start_x + 46, 0, label_width, box.size.y), 20, PAPER)
+		rebus.add_label(stage_button, name_text, Rect2(start_x + 46, 0, label_width, box.size.y), 20, STYLE.COBALT_DARK)
 		nav.append(stage_button)
 
 # A big tappable button that lives in the scene, next to the thing it acts on.
 func _scene_button(text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
 	var button := _flat_button(stage_ui, text, box, fill, action, ink)
 	button.add_theme_font_size_override("font_size", 23)
-	var shadow: StyleBoxFlat = rebus.make_panel(fill, INK, 3, 14)
-	shadow.shadow_color = Color("#3a211560")
-	shadow.shadow_size = 5
-	shadow.shadow_offset = Vector2(0, 3)
-	button.add_theme_stylebox_override("normal", shadow)
 	return button
 
 func _process(delta: float) -> void:
@@ -291,7 +304,7 @@ func refresh() -> void:
 		var selected := index == shift.station
 		nav[index].set_pressed_no_signal(selected)
 		var label := nav[index].get_child(1) as Label
-		label.add_theme_color_override("font_color", INK if selected else PAPER)
+		label.add_theme_color_override("font_color", STYLE.ENAMEL if selected else STYLE.COBALT_DARK)
 	for child in stage_ui.get_children():
 		stage_ui.remove_child(child)
 		child.queue_free()
@@ -307,7 +320,8 @@ func refresh() -> void:
 
 func update_clock() -> void:
 	var minutes := int(shift.elapsed) * 2
-	clock.text = "%02d.%02d   ·   %s" % [11 + int(float(minutes) / 60.0), minutes % 60, KitchenShift.rupiah(shift.total_tips)]
+	clock.text = "%02d.%02d" % [11 + int(float(minutes) / 60.0), minutes % 60]
+	cash.text = KitchenShift.rupiah(shift.total_tips)
 
 func _arrived() -> int:
 	return KitchenShift.RECIPES.filter(func(recipe: Dictionary) -> bool: return shift.elapsed >= float(recipe["at"])).size()
@@ -322,46 +336,51 @@ func _panel(parent: Node, box: Rect2, style: StyleBoxFlat) -> Panel:
 	return panel
 
 func _flat_button(parent: Node, text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
+	# Every visible button is an enamel plate; GREEN asks for the cobalt (primary) plate.
 	var button: Button = rebus.add_button(parent, text, box, fill, action, ink)
 	button.add_theme_font_size_override("font_size", 20)
-	button.add_theme_stylebox_override("normal", rebus.make_panel(fill, fill, 0, 9))
-	button.add_theme_stylebox_override("hover", rebus.make_panel(fill.lightened(0.1), fill, 0, 9))
-	for name in ["pressed", "hover_pressed"]:
-		button.add_theme_stylebox_override(name, rebus.make_panel(CART.ACCENT, CART.ACCENT, 0, 9))
-	button.add_theme_color_override("font_pressed_color", INK)
-	button.add_theme_stylebox_override("disabled", rebus.make_panel(fill.lerp(CART.PAPER, 0.43), fill, 0, 9))
-	button.add_theme_color_override("font_disabled_color", Color("#f1edd9") if ink == PAPER else Color("#776851"))
+	STYLE.enamel_button(button, fill == GREEN, 16 if box.size.y < 56 else 999)
 	return button
 
 func _make_ticket() -> void:
 	var column_x := view_size.x - TICKET_COLUMN
-	ticket_column = _panel(hud, Rect2(column_x, 0, TICKET_COLUMN, dock_rect.position.y), rebus.make_panel(Color("#5c3418"), Color("#5c3418"), 0, 0))
+	ticket_column = _panel(hud, Rect2(column_x, 0, TICKET_COLUMN, dock_rect.position.y), STYLE.flat(STYLE.WOOD))
 	ticket_column.mouse_filter = Control.MOUSE_FILTER_STOP
-	# The rail the ticket hangs from.
-	_panel(ticket_column, Rect2(0, 10, TICKET_COLUMN, 8), rebus.make_panel(Color("#8a8f8b"), Color("#4b4f4c"), 1, 3))
-	ticket_ui = _panel(ticket_column, Rect2(10, 22, TICKET_COLUMN - 20, dock_rect.position.y - 34), rebus.make_panel(Color("#fffdf6"), Color("#d6c7a8"), 1, 4))
+	# The order pad hangs from a string by a wooden clothespin.
+	_panel(ticket_column, Rect2(0, 18, TICKET_COLUMN, 2), STYLE.flat(STYLE.STRING))
+	ticket_ui = _panel(ticket_column, Rect2(12, 30, TICKET_COLUMN - 24, dock_rect.position.y - 42), STYLE.pad())
 	ticket_ui.name = "TicketDetails"
-	ticket_title = rebus.add_label(ticket_ui, "", Rect2(12, 6, ticket_ui.size.x - 66, 44), 19, INK)
-	ticket_title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	STYLE.pad_rules(ticket_ui, TICKET_ROWS_Y - STYLE.PAD_LINE, 20)
+	_panel(ticket_column, Rect2(TICKET_COLUMN * 0.5 - 11, 4, 22, 40), rebus.make_panel(STYLE.PEG, Color("#9c6b39"), 2, 4))
+	ticket_title = rebus.add_label(ticket_ui, "", Rect2(26, 8, ticket_ui.size.x - 74, 44), 23, STYLE.COBALT_DARK)
+	ticket_title.add_theme_font_override("font", STYLE.hand())
 	ticket_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	ticket_toggle = _flat_button(ticket_ui, "–", Rect2(ticket_ui.size.x - 50, 6, 44, 44), Color("#f3e4c3"), _toggle_ticket)
+	ticket_toggle = _flat_button(ticket_ui, "–", Rect2(ticket_ui.size.x - 44, 6, 40, 44), PAPER, _toggle_ticket)
 	ticket_toggle.name = "TicketToggle"
 	ticket_toggle.tooltip_text = "Kecilkan tiket"
-	_panel(ticket_ui, Rect2(10, 54, ticket_ui.size.x - 20, 2), rebus.make_panel(Color("#e2b7b0"), Color("#e2b7b0"), 0, 0))
 	ticket_rows = Control.new()
 	ticket_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ticket_ui.add_child(ticket_rows)
-	ticket_empty = rebus.add_label(ticket_ui, "Belum ada tiket. Catat pesanan di Pesan.", Rect2(12, 68, ticket_ui.size.x - 24, 90), 17, INK, HORIZONTAL_ALIGNMENT_LEFT, true)
-	var footer_y := ticket_ui.size.y - 54
-	ticket_prev = _flat_button(ticket_ui, "‹", Rect2(10, footer_y, 52, 44), Color("#f3e4c3"), Callable(self, "_cycle_ticket").bind(-1))
-	ticket_next = _flat_button(ticket_ui, "›", Rect2(ticket_ui.size.x - 62, footer_y, 52, 44), Color("#f3e4c3"), Callable(self, "_cycle_ticket").bind(1))
-	for arrow in [ticket_prev, ticket_next]:
-		arrow.add_theme_font_size_override("font_size", 28)
-	ticket_tab = _flat_button(hud, "", Rect2(view_size.x - EDGE - TICKET_TAB.x, 0, TICKET_TAB.x, TICKET_TAB.y), Color("#fffdf6"), _toggle_ticket)
+	ticket_empty = rebus.add_label(ticket_ui, "Belum ada tiket. Catat pesanan di Pesan.", Rect2(28, TICKET_ROWS_Y, ticket_ui.size.x - 36, STYLE.PAD_LINE * 3), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_LEFT, true)
+	ticket_empty.add_theme_font_override("font", STYLE.hand())
+	var footer_y := ticket_ui.size.y - 50
+	ticket_prev = _pen_button(ticket_ui, Rect2(24, footer_y, 82, 44), HORIZONTAL_ALIGNMENT_LEFT, Callable(self, "_cycle_ticket").bind(-1))
+	ticket_next = _pen_button(ticket_ui, Rect2(ticket_ui.size.x - 90, footer_y, 82, 44), HORIZONTAL_ALIGNMENT_RIGHT, Callable(self, "_cycle_ticket").bind(1))
+	ticket_tab = _flat_button(hud, "", Rect2(view_size.x - EDGE - TICKET_TAB.x, 0, TICKET_TAB.x, TICKET_TAB.y), PAPER, _toggle_ticket)
 	ticket_tab.name = "TicketTab"
 	ticket_tab.add_theme_font_size_override("font_size", 18)
-	ticket_tab.add_theme_stylebox_override("normal", rebus.make_panel(Color("#fffdf6"), Color("#c99b62"), 2, 6))
 	ticket_tab.clip_text = true
+
+# Plain handwriting on the pad that works as a button, like "‹ Dimas".
+func _pen_button(parent: Control, box: Rect2, align: HorizontalAlignment, action: Callable) -> Button:
+	var button: Button = rebus.add_button(parent, "", box, Color.TRANSPARENT, action)
+	button.alignment = align
+	button.clip_text = true
+	button.add_theme_font_override("font", STYLE.hand())
+	button.add_theme_font_size_override("font_size", 19)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, STYLE.COBALT)
+	return button
 
 func _toggle_ticket() -> void:
 	ticket_open = not ticket_open
@@ -375,16 +394,24 @@ func _cycle_ticket(step: int) -> void:
 	switch_ticket(open[posmod(current + step, open.size())])
 
 # One row per ingredient, Papa's-style: a picture first, then a short name and count.
+# Each row sits on one rule line, written by hand; counts get a red pen ring.
+# A name too long for one line wraps onto a second rule line.
 func _ticket_row(y: float, art: Texture2D, text: String, count := 0, tall := false) -> float:
-	var height := 66.0 if tall else 50.0
-	_add_sprite(ticket_rows, art, Rect2(10, y + 3, height - 6, height - 6))
-	var label: Label = rebus.add_label(ticket_rows, text, Rect2(height + 8, y, ticket_ui.size.x - height - 60, height), 17, INK)
-	label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	var room := ticket_ui.size.x - 68 - (40.0 if count > 0 else 6.0)
+	var lines := 1 if STYLE.hand().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x <= room else 2
+	var height := STYLE.PAD_LINE * lines
+	var icon := 40.0 if tall else 34.0
+	_add_sprite(ticket_rows, art, Rect2(24 + (40.0 - icon) * 0.5, y + (height - icon) * 0.5, icon, icon))
+	var label: Label = rebus.add_label(ticket_rows, text, Rect2(68, y, room, height), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_LEFT, lines > 1)
+	label.add_theme_font_override("font", STYLE.hand())
+	label.add_theme_constant_override("line_spacing", int(STYLE.PAD_LINE) - 30)
 	if count > 0:
-		var amount: Label = rebus.add_label(ticket_rows, "×%d" % count, Rect2(ticket_ui.size.x - 50, y, 40, height), 20, RED, HORIZONTAL_ALIGNMENT_RIGHT)
-		amount.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	return y + height + 4
+		var ring := _panel(ticket_rows, Rect2(ticket_ui.size.x - 38, y + (height - 30) * 0.5, 30, 30), STYLE.ring())
+		ring.rotation_degrees = -6
+		ring.pivot_offset = ring.size * 0.5
+		var amount: Label = rebus.add_label(ring, str(count), Rect2(Vector2.ZERO, ring.size), 18, STYLE.PEN_RED, HORIZONTAL_ALIGNMENT_CENTER)
+		amount.add_theme_font_override("font", STYLE.hand())
+	return y + height
 
 func _update_ticket() -> void:
 	ticket_column.visible = ticket_open
@@ -393,16 +420,26 @@ func _update_ticket() -> void:
 	var open: Array[int] = _open_tickets()
 	var number := "#%d " % (shift.active_order + 1) if not recipe.is_empty() else ""
 	ticket_title.text = number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
+	# Shrink the handwriting until the whole name fits beside the fold button.
+	var title_size := 23
+	while title_size > 17 and STYLE.hand().get_string_size(ticket_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > ticket_title.size.x:
+		title_size -= 1
+	ticket_title.add_theme_font_size_override("font_size", title_size)
 	ticket_tab.text = "▾  " + number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
-	ticket_prev.visible = open.size() > 1
+	# With two tickets both neighbours are the same order, so only "next" is shown.
+	ticket_prev.visible = open.size() > 2
 	ticket_next.visible = open.size() > 1
+	if open.size() > 1:
+		var at := maxi(open.find(shift.active_order), 0)
+		ticket_prev.text = "‹ " + _short_name(open[posmod(at - 1, open.size())])
+		ticket_next.text = _short_name(open[posmod(at + 1, open.size())]) + " ›"
 	for child in ticket_rows.get_children():
 		ticket_rows.remove_child(child)
 		child.queue_free()
 	ticket_empty.visible = recipe.is_empty()
 	if recipe.is_empty():
 		return
-	var y := 62.0
+	var y := TICKET_ROWS_Y
 	y = _ticket_row(y, rebus.bowl_art(recipe["kind"]), "Mi " + str(recipe["kind"]).to_lower(), 0, true)
 	for id: String in recipe["toppings"]:
 		var art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
@@ -415,6 +452,11 @@ func _update_ticket() -> void:
 	var broth_art: Texture2D = _art(FOOD, Vector2i(2, 2), 362) if recipe["broth"] == "Pisah" else rebus.bowl_art(recipe["kind"], true)
 	_ticket_row(y, broth_art, "Kuah " + str(recipe["broth"]).to_lower())
 
+# Last word of a customer's name, short enough for the pad footer: "Mbak Sari" -> "Sari".
+func _short_name(order: int) -> String:
+	var words := str(KitchenShift.RECIPES[order]["name"]).split(" ")
+	return words[words.size() - 1]
+
 func _build_counter() -> void:
 	focused_customer = -1
 	for index in KitchenShift.RECIPES.size():
@@ -425,10 +467,25 @@ func _build_counter() -> void:
 		return
 	var recipe: Dictionary = KitchenShift.RECIPES[focused_customer]
 	# Speech bubble beside the customer, in scene space, with the action inside it.
-	var bubble := _panel(stage_ui, Rect2(828, 160, 400, 278), rebus.make_panel(Color("#fffaf0"), INK, 3, 22))
-	rebus.add_label(bubble, recipe["name"], Rect2(20, 12, 360, 28), 19, GREEN)
-	rebus.add_label(bubble, recipe["line"], Rect2(20, 42, 360, 150), 25, INK, HORIZONTAL_ALIGNMENT_LEFT, true)
+	var bubble := _panel(stage_ui, Rect2(828, 160, 400, 278), rebus.make_panel(STYLE.ENAMEL, STYLE.INK, 3, 24))
+	_bubble_tail(bubble)
+	var name_label: Label = rebus.add_label(bubble, recipe["name"], Rect2(20, 10, 360, 32), 22, STYLE.COBALT)
+	name_label.add_theme_font_override("font", STYLE.hand())
+	rebus.add_label(bubble, recipe["line"], Rect2(20, 42, 360, 150), 25, STYLE.INK, HORIZONTAL_ALIGNMENT_LEFT, true)
 	_scene_button("Catat pesanan", Rect2(848, 358, 360, SCENE_BUTTON_H), GREEN, Callable(self, "take_order").bind(focused_customer), PAPER)
+
+# The tail is drawn on top of the bubble's left border, so the fill hides that piece of
+# border and the outline runs on without a gap: one shape, one outline.
+func _bubble_tail(bubble: Panel) -> void:
+	var tail := Control.new()
+	tail.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble.add_child(tail)
+	tail.draw.connect(func() -> void:
+		var top := Vector2(1.5, 80)
+		var tip := Vector2(-42, 128)
+		var bottom := Vector2(1.5, 118)
+		tail.draw_colored_polygon(PackedVector2Array([Vector2(4, 78), tip, Vector2(4, 120)]), STYLE.ENAMEL)
+		tail.draw_polyline(PackedVector2Array([top, tip, bottom]), STYLE.INK, 3.0, true))
 
 func _open_tickets() -> Array[int]:
 	var recorded: Array[int] = []
@@ -442,9 +499,22 @@ func _build_hanging_tickets() -> void:
 	for index in recorded.size():
 		var id := recorded[index]
 		var label: String = KitchenShift.RECIPES[id]["name"]
-		var button := _flat_button(stage_ui, label, Rect2(124 + index * 136, 204, 130, 56), CART.ACCENT if id == shift.active_order else PAPER, Callable(self, "switch_ticket").bind(id))
-		button.add_theme_font_size_override("font_size", 20)
+		var button: Button = rebus.add_button(stage_ui, label, Rect2(124 + index * 136, 204, 130, 56), Color.TRANSPARENT, Callable(self, "switch_ticket").bind(id))
+		_dress_slip(button, id == shift.active_order)
 		button.tooltip_text = "Tiket " + label
+
+# A small order slip on the rail. The open ticket is ringed in cobalt pen.
+func _dress_slip(button: Button, active: bool) -> void:
+	var slip := STYLE.pad(2)
+	if active:
+		slip.border_color = STYLE.COBALT
+		slip.set_border_width_all(3)
+	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
+		button.add_theme_stylebox_override(state, slip)
+	button.add_theme_font_override("font", STYLE.hand())
+	button.add_theme_font_size_override("font_size", 22)
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
+		button.add_theme_color_override(state, STYLE.COBALT_DARK if active else STYLE.INK)
 
 # Where things rest on the lower shelf's top surface, in scene space.
 func _shelf_foot() -> float:
@@ -476,14 +546,14 @@ func _build_prep() -> void:
 	if serving:
 		for index in 2:
 			var mode: String = ["Jadi satu", "Pisah"][index]
-			var fill := CART.ACCENT if shift.assigned.get("broth") == mode else Color("#fff0cb")
+			var fill := GREEN if shift.assigned.get("broth") == mode else PAPER
 			var option := _scene_button("Kuah " + mode.to_lower(), Rect2(128, 430 + index * 74, 250, SCENE_BUTTON_H), fill, Callable(self, "select_broth").bind(mode))
 			option.disabled = not has_bowl
 		var serve_button := _scene_button("Sajikan", Rect2(1000, 560, 190, SCENE_BUTTON_H), GREEN, serve_order, PAPER)
 		serve_button.disabled = str(shift.assigned.get("broth", "")).is_empty()
 		return
 	if has_bowl and shift.can_undo_item():
-		_scene_button("Urungkan", Rect2(800, 690, 180, SCENE_BUTTON_H), Color("#fff0cb"), undo_item)
+		_scene_button("Urungkan", Rect2(800, 690, 180, SCENE_BUTTON_H), PAPER, undo_item)
 	var next := _scene_button("Ke Sajikan", Rect2(994, 690, 210, SCENE_BUTTON_H), GREEN, Callable(self, "go_to").bind(KitchenShift.SAJIKAN), PAPER)
 	next.disabled = not has_bowl
 	var target: Button = rebus.add_button(stage_ui, "", BOWL_DROP, Color.TRANSPARENT, func() -> void: pass)
@@ -496,8 +566,8 @@ func _build_prep() -> void:
 		var drag_art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
 		_ingredient_source(id, KitchenShift.TOPPINGS[id], box, PANS[id], drag_art, has_bowl)
 		var tag := Rect2(center - 68, CART.TOP + CART.COOK_HEIGHT * 0.485 + 7, 136, 32)
-		_panel(stage_ui, tag, rebus.make_panel(CART.CREAM, Color("#b19466"), 1, 6))
-		rebus.add_label(stage_ui, KitchenShift.TOPPINGS[id], tag, 18, INK, HORIZONTAL_ALIGNMENT_CENTER)
+		_panel(stage_ui, tag, rebus.make_panel(STYLE.ENAMEL, STYLE.COBALT, 3, 999))
+		rebus.add_label(stage_ui, KitchenShift.TOPPINGS[id], tag, 18, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 		index += 1
 	index = 0
 	for id: String in BOTTLES:
@@ -509,7 +579,7 @@ func _build_prep() -> void:
 		_ingredient_source(id, KitchenShift.SPICES[id], box, art, art, has_bowl)
 		var doses: int = shift.assigned.get("spice_steps", []).count(id)
 		if doses > 0:
-			var badge := _panel(stage_ui, Rect2(box.get_center().x - 22, box.end.y, 44, 30), rebus.make_panel(GREEN, PAPER, 2, 12))
+			var badge := _panel(stage_ui, Rect2(box.get_center().x - 22, box.end.y, 44, 30), rebus.make_panel(STYLE.COBALT, STYLE.ENAMEL, 2, 12))
 			var count: Label = rebus.add_label(badge, "×%d" % doses, Rect2(Vector2.ZERO, badge.size), 18, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		index += 1
@@ -529,7 +599,7 @@ func _show_bowls() -> void:
 		button.add_theme_font_size_override("font_size", 17)
 		if not bowl.is_empty():
 			_add_sprite(button, rebus.bowl_art(bowl["kind"]), Rect2(6, 6, 50, 50))
-	_flat_button(card, "Batal", Rect2(213, 271, 164, 44), CART.ACCENT, _close_card)
+	_flat_button(card, "Batal", Rect2(213, 271, 164, 44), PAPER, _close_card)
 
 func _choose_bowl(slot: int) -> void:
 	if shift.choose_bowl(slot):
@@ -647,7 +717,7 @@ func serve_order() -> void:
 	var response: String = "Mantap! Besok mampir lagi, ya." if low >= 70 else comments[scores.find(low)]
 	var card := _open_card(str(result["name"]), "%d / 100  ·  Tip %s" % [result["score"], KitchenShift.rupiah(int(result["tip"]))])
 	rebus.add_label(card, response, Rect2(30, 136, 530, 62), 20, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
-	rebus.add_label(card, "Tunggu %d · Rebus %d · Isian %d · Bumbu %d · Kuah %d" % scores, Rect2(22, 200, 546, 40), 15, GREEN, HORIZONTAL_ALIGNMENT_CENTER, true)
+	rebus.add_label(card, "Tunggu %d · Rebus %d · Isian %d · Bumbu %d · Kuah %d" % scores, Rect2(22, 200, 546, 40), 16, STYLE.COBALT, HORIZONTAL_ALIGNMENT_CENTER, true)
 	rebus.add_button(card, "Lanjut", Rect2(196, 255, 202, 47), GREEN, _finish_result, PAPER)
 
 func _finish_result() -> void:
@@ -661,7 +731,7 @@ func _show_summary() -> void:
 	shift.playing = false
 	save()
 	var card := _open_card("Warung Tutup", "%d / %d pesanan tersaji" % [shift.served_count(), KitchenShift.RECIPES.size()])
-	rebus.add_label(card, "Total tip " + KitchenShift.rupiah(shift.total_tips), Rect2(15, 155, 560, 69), 30, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+	rebus.add_label(card, "Total tip " + KitchenShift.rupiah(shift.total_tips), Rect2(15, 155, 560, 69), 30, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 	rebus.add_button(card, "Main Lagi", Rect2(188, 251, 216, 49), GREEN, _start_new, PAPER)
 
 func _show_resume(saved: Dictionary) -> void:
@@ -699,8 +769,10 @@ func _open_card(title: String, subtitle: String) -> Panel:
 	panel.position = ((view_size - panel.size) * 0.5).floor()
 	panel.add_theme_stylebox_override("panel", paper_panel)
 	modal.add_child(panel)
-	rebus.add_label(panel, title, Rect2(15, 26, 560, 55), 35, INK, HORIZONTAL_ALIGNMENT_CENTER)
-	rebus.add_label(panel, subtitle, Rect2(15, 87, 560, 40), 22, GREEN, HORIZONTAL_ALIGNMENT_CENTER)
+	STYLE.pad_rules(panel, 82, 34)
+	var heading: Label = rebus.add_label(panel, title, Rect2(15, 22, 560, 55), 38, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
+	heading.add_theme_font_override("font", STYLE.hand())
+	rebus.add_label(panel, subtitle, Rect2(15, 87, 560, 40), 22, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER)
 	return panel
 
 func _close_card() -> void:
@@ -761,10 +833,6 @@ func _draw_service() -> void:
 	if customer >= 0:
 		draw_oval(Vector2(640, 481), Vector2(96, 8), Color("#46251255"))
 		draw_texture_rect_region(PEOPLE, Rect2(472, 149, 336, 336), Rect2(customer * 724, 0, 724, 724))
-	if shift.station == KitchenShift.PESAN and focused_customer >= 0:
-		# Tail of the speech bubble, pointing at the customer.
-		draw_colored_polygon(PackedVector2Array([Vector2(832, 238), Vector2(788, 286), Vector2(832, 276)]), Color("#fffaf0"))
-		draw_polyline(PackedVector2Array([Vector2(831, 238), Vector2(788, 286), Vector2(831, 276)]), INK, 3.0, true)
 	var recorded := _open_tickets()
 	if recorded.is_empty():
 		return
