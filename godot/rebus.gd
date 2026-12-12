@@ -15,7 +15,8 @@ const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
 # Ground points are calibrated to the water and wooden tray in meja-rebus.png.
-const CART_BASKETS := [Vector2(0.325, 0.62), Vector2(0.475, 0.62), Vector2(0.315, 0.77), Vector2(0.485, 0.77)]
+const VAT_RECT := Rect2(243, 488, 538, 338)
+const BASKET_SIZE := 118.0
 const CART_BOWLS := [Vector2(0.695, 0.64), Vector2(0.825, 0.64), Vector2(0.695, 0.79), Vector2(0.835, 0.79)]
 const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
 const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
@@ -103,7 +104,7 @@ func _ready() -> void:
 		bowl_state = add_label(ui, "", Rect2(735, 588, 230, 34), 15, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	for index in RebusShift.SLOT_COUNT:
 		var art := basket_rect(index)
-		var target := art.grow(-20) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
+		var target := Rect2(art.get_center() + Vector2(-51, -15), Vector2(122, 62)) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
 		var slot := add_button(ui, "", target, Color.TRANSPARENT, Callable(self, "_pick_pot").bind(index))
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
@@ -227,8 +228,9 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 
 func basket_rect(index: int) -> Rect2:
 	if embedded:
-		var pos: Vector2 = CART_BASKETS[index]
-		return CART.prop_box(pos.x, pos.y, 0.14, 0.14 * CART.WIDTH / CART.COOK_HEIGHT)
+		# The water occupies the upper half of the vat. Leave space for the handles.
+		var center_in_vat := Vector2(185 if index % 2 == 0 else 333, 73 if index < 2 else 135)
+		return Rect2(VAT_RECT.position + center_in_vat - Vector2.ONE * BASKET_SIZE / 2, Vector2.ONE * BASKET_SIZE)
 	var dimensions := Vector2(149, 99) if index < 2 else Vector2(161, 108)
 	var center: Vector2 = SPOTS[index]
 	return Rect2(center - dimensions * 0.5, dimensions)
@@ -254,7 +256,8 @@ func status_rect(index: int) -> Rect2:
 	if embedded:
 		var center := basket_rect(index).get_center()
 		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 132.0
-		return Rect2(center.x - width * 0.5, center.y + 52, width, 30)
+		var x_center := VAT_RECT.position.x + 66 if index % 2 == 0 else VAT_RECT.end.x - 66
+		return Rect2(x_center - width * 0.5, center.y, width, 30)
 	var x := 62.0 if index % 2 == 0 else 609.0
 	return Rect2(x, SPOTS[index].y + 11, 84, 24)
 
@@ -410,7 +413,7 @@ func _draw() -> void:
 	if embedded:
 		CART.draw_scene(self, CART.REBUS)
 		CART.draw_shelves(self, CART.REBUS)
-		draw_texture_rect(VAT, CART.contained(VAT, CART.prop_box(0.40, 0.72, 0.42, 0.43)), false)
+		draw_texture_rect(VAT, VAT_RECT, false)
 		draw_texture_rect(TRAY, CART.contained(TRAY, CART.prop_box(0.76, 0.72, 0.28, 0.43)), false)
 		for index in NOODLE_PILES.size():
 			var pile := noodle_pile_rect(index)
@@ -589,7 +592,8 @@ func _lift(target_slot := -1, lifted_ratio := -1.0) -> void:
 	lift_running = true
 	pending_bowl_id = int(portion["id"])
 	_save()
-	lift_rig.position = landing - Vector2(21, 6) if landed_by_drag else SPOTS[index]
+	var origin := basket_rect(index).get_center()
+	lift_rig.position = landing - Vector2(21, 6) if landed_by_drag else origin
 	lift_sprite.texture = atlas(cell_for(portion["kind"], true))
 	lift_sprite.flip_h = basket_flipped(index)
 	lift_sprite.scale = basket_rect(index).size / 362.0
@@ -599,7 +603,7 @@ func _lift(target_slot := -1, lifted_ratio := -1.0) -> void:
 	await animator.animation_finished
 	lift_rig.hide()
 	bowl_flight.texture = atlas(cell_for(portion["kind"], false))
-	bowl_flight.position = landing - Vector2(0, 21) if landed_by_drag else SPOTS[index] + Vector2(22, -65)
+	bowl_flight.position = landing - Vector2(0, 21) if landed_by_drag else origin + Vector2(22, -65)
 	bowl_flight.scale = Vector2.ONE * 0.27
 	bowl_flight.show()
 	var flight := create_tween().set_parallel(true)
