@@ -11,6 +11,7 @@ const COOK_STATION := preload("res://assets/meja-rebus.png")
 const FOOD := preload("res://assets/mie-dan-topping.png")
 const NOODLE_ICONS := preload("res://assets/ikon-jenis-mi.png")
 const ICONS := preload("res://assets/ikon-ui.png")
+const STYLE := preload("res://ui_style.gd")
 const INK := Color("#3a2115")
 const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
@@ -73,14 +74,11 @@ var over_style := StyleBoxFlat.new()
 
 func _ready() -> void:
 	theme.default_font_size = 20
-	var font := SystemFont.new()
-	font.font_names = PackedStringArray(["Arial Rounded MT Bold", "Trebuchet MS", "DejaVu Sans"])
-	font.font_weight = 700
-	theme.default_font = font
-	cream_style = make_panel(PAPER, INK, 3, 16)
+	theme.default_font = STYLE.heavy()
+	cream_style = make_panel(STYLE.ENAMEL, STYLE.COBALT, 3, 999) if embedded else make_panel(PAPER, INK, 3, 16)
 	dark_style = make_panel(GREEN, INK, 3, 14)
-	stripe_style = make_panel(Color("#ffdc76"), Color("#e2ae50"), 1, 11)
-	over_style = make_panel(Color("#f2b7a0"), RED, 2, 11)
+	stripe_style = make_panel(Color("#ffdc76"), STYLE.COBALT, 3, 14)
+	over_style = make_panel(Color("#f5c4b8"), STYLE.PEN_RED, 3, 14)
 	var ui := Control.new()
 	ui.theme = theme
 	add_child(ui)
@@ -112,13 +110,13 @@ func _ready() -> void:
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
 		slot_buttons.append(slot)
-		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, INK, HORIZONTAL_ALIGNMENT_CENTER))
+		slot_labels.append(add_label(ui, "", status_rect(index), 17 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
 	for index in RebusShift.KINDS.size():
 		var kind: String = RebusShift.KINDS[index]
 		var button := add_button(ui, "", noodle_pile_rect(index), Color.TRANSPARENT, Callable(self, "_pick_kind").bind(kind))
 		button.tooltip_text = "Mi " + kind
 		if embedded:
-			add_label(ui, kind, pile_tag_rect(index), 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			add_label(ui, kind, pile_tag_rect(index), 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 		button.mouse_default_cursor_shape = Control.CURSOR_DRAG
 		button.toggle_mode = true
 		# The visible source is the noodle pile on the board. The button only handles input.
@@ -135,7 +133,7 @@ func _ready() -> void:
 		tray_buttons.append(bowl_button)
 		if embedded:
 			var tag := bowl_number_rect(slot_index)
-			add_label(ui, str(slot_index + 1), tag, 19, INK, HORIZONTAL_ALIGNMENT_CENTER)
+			add_label(ui, str(slot_index + 1), tag, 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 	use_bowl = add_button(ui, "Pakai untuk Pak RT", Rect2(988, 398, 214, 60) if embedded else Rect2(746, 626, 208, 45), GREEN, _assign_selected, PAPER)
 	use_bowl.add_theme_font_size_override("font_size", 23 if embedded else 16)
 	if not embedded:
@@ -215,7 +213,12 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	button.size = box.size
 	button.custom_minimum_size = box.size
 	var transparent := color.a == 0.0
-	var border := Color.TRANSPARENT if transparent else INK
+	button.pressed.connect(action)
+	parent.add_child(button)
+	if not transparent:
+		STYLE.enamel_button(button, color == GREEN)
+		return button
+	var border := Color.TRANSPARENT
 	button.add_theme_stylebox_override("normal", make_panel(color, border, 2, 12))
 	button.add_theme_stylebox_override("hover", make_panel(Color(1, 0.9, 0.48, 0.19) if transparent else color.lightened(0.15), border, 2, 12))
 	button.add_theme_stylebox_override("pressed", make_panel(Color(1, 0.88, 0.4, 0.31) if transparent else LIME, border, 2, 12))
@@ -225,8 +228,6 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	button.add_theme_color_override("font_hover_color", ink)
 	button.add_theme_color_override("font_pressed_color", INK if color == PAPER else ink)
 	button.add_theme_color_override("font_disabled_color", ink.lerp(color, 0.52))
-	button.pressed.connect(action)
-	parent.add_child(button)
 	return button
 
 func basket_rect(index: int) -> Rect2:
