@@ -32,3 +32,7 @@ $K stop
 - `$K test` runs the headless tests in `godot/tests/`. Run it after each change to game code.
 - `$K capture [DIR]` renders every station to PNGs with `godot/tools/capture_stations.gd`.
 - `BUILD_PLAN.md` holds the checkpoints. Record the commit, window size and screenshots when you close one.
+
+## Backlog
+
+`BACKLOG.md` lists the current priorities with acceptance criteria. Before you start an item, write your name under it and set its status to Dikerjakan. Base each PR on `godot-prototype` and merge with a merge commit, not a squash.
