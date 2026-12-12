@@ -20,6 +20,10 @@ const BOTTLES := {
 	"kecap": preload("res://assets/gerobak/kecap-manis.png"),
 	"merica": preload("res://assets/gerobak/merica.png"),
 }
+const SPICE_COLORS := {
+	"cuka": Color("#d0f5ffad"), "tomat": Color("#d72a14"), "sambal": Color("#f55713"),
+	"kecap": Color("#4b160c"), "merica": Color("#422614"),
+}
 const BOTTLE_CONTENT := {
 	"cuka": Rect2(140, 105, 230, 832), "tomat": Rect2(140, 90, 234, 847),
 	"sambal": Rect2(140, 74, 238, 863), "merica": Rect2(126, 345, 260, 592),
@@ -70,6 +74,8 @@ var focused_customer := 0
 var arrivals := 1
 var checkpoint := 0.0
 var active_drag := ""
+var pour: Tween
+var pour_progress := 1.0
 var stage_ui: Control
 var hud: Control
 var modal: Control
@@ -241,6 +247,7 @@ func go_to(index: int) -> void:
 	if rebus.lift_running or get_viewport().gui_is_dragging():
 		return
 	if shift.station != index:
+		_stop_pour()
 		notice_box.hide()
 	shift.station = index
 	if index == 1:
@@ -258,9 +265,16 @@ func switch_ticket(index: int) -> void:
 	if rebus.lift_running or get_viewport().gui_is_dragging():
 		return
 	if shift.activate(index):
+		notice_box.hide()
+		_stop_pour()
 		rebus.selected_bowl = -1
 		refresh()
 		save()
+
+func _stop_pour() -> void:
+	if pour and pour.is_valid():
+		pour.kill()
+		pour_progress = 1.0
 
 func refresh() -> void:
 	_frame_station()
@@ -483,7 +497,13 @@ func _build_prep() -> void:
 		art.atlas = BOTTLES[id]
 		art.region = BOTTLE_CONTENT[id]
 		art.filter_clip = true
-		_ingredient_source(id, KitchenShift.SPICES[id], BOTTLE_BOXES[index], art, art, has_bowl)
+		var box: Rect2 = BOTTLE_BOXES[index]
+		_ingredient_source(id, KitchenShift.SPICES[id], box, art, art, has_bowl)
+		var doses: int = shift.assigned.get("spice_steps", []).count(id)
+		if doses > 0:
+			var badge := _panel(stage_ui, Rect2(box.get_center().x - 22, box.end.y, 44, 30), rebus.make_panel(GREEN, PAPER, 2, 12))
+			var count: Label = rebus.add_label(badge, "×%d" % doses, Rect2(Vector2.ZERO, badge.size), 18, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
+			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		index += 1
 
 func _ingredient_source(id: String, label: String, box: Rect2, art: Texture2D, drag_art: Texture2D, enabled: bool) -> void:
@@ -531,9 +551,20 @@ func apply_item(id: String, position := Vector2(-1, -1)) -> void:
 		show_notice("Tambah " + (KitchenShift.TOPPINGS[id] if is_topping else KitchenShift.SPICES[id]))
 		save()
 		refresh()
+		if not is_topping:
+			_stop_pour()
+			pour_progress = 0.0
+			pour = create_tween()
+			pour.tween_method(_set_pour_progress, 0.0, 1.0, 0.85)
+
+func _set_pour_progress(value: float) -> void:
+	pour_progress = value
+	queue_redraw()
 
 func undo_item() -> void:
 	if shift.undo_last_item():
+		_stop_pour()
+		notice_box.hide()
 		save()
 		refresh()
 
@@ -715,9 +746,53 @@ func _draw_prep() -> void:
 			draw_texture_rect(CHICKEN, piece, false)
 		else:
 			draw_texture_rect_region(FOOD, piece, Rect2(Vector2(TOPPING_CELLS[id]) * 362.0, Vector2(362, 362)))
+	var doses: Array = bowl["spice_steps"]
+	for index in doses.size():
+		var progress := pour_progress if index == doses.size() - 1 else 1.0
+		if SPICE_COLORS.has(doses[index]):
+			_draw_seasoning(doses[index], index, BOWL_DROP.get_center() + offset, progress)
 	if serving and bowl["broth"] == "Pisah":
 		draw_oval(Vector2(898, 470 + float(BOWL_FOOT[Vector2i(2, 2)]) * 170 - 4), Vector2(50, 8), Color("#46251266"))
 		draw_texture_rect_region(FOOD, Rect2(811, 470, 170, 170), Rect2(724, 724, 362, 362))
+
+# Rebuild each dose from its saved index so undo and resume show the same marks.
+func _draw_seasoning(id: String, index: int, center: Vector2, progress: float) -> void:
+	var color: Color = SPICE_COLORS[id]
+	var pepper := id == "merica"
+	var fraction := smoothstep(0.12, 0.84, progress)
+	var tip := center + Vector2(120.0 * fraction - 60.0, -72)
+	var path := PackedVector2Array()
+	for step in 41:
+		var t := minf(step / 40.0, fraction)
+		var wave := sin(t * TAU * 2.0 + index * 2.4)
+		var point := center + Vector2(t * 120.0 - 60.0, wave * 15.0 + (index % 3) * 7.0 - 10.0)
+		if pepper:
+			draw_circle(point + Vector2(0, sin(step * 7.8) * 10), 1.9, color, true, -1, true)
+		else:
+			path.append(point)
+		if t >= fraction:
+			break
+	if path.size() > 1:
+		draw_polyline(path, color.darkened(0.4), 8, true)
+		draw_polyline(path, color, 6, true)
+		draw_polyline(path, Color(1, 1, 0.84, 0.38), 1.5, true)
+	if progress >= 1.0:
+		return
+	var opacity := smoothstep(0.0, 0.12, progress) * (1.0 - smoothstep(0.84, 1.0, progress))
+	if pepper:
+		tip.y += sin(progress * TAU * 5) * 7
+	if fraction > 0.0 and fraction < 1.0:
+		if pepper:
+			for grain in 14:
+				var fall := fposmod(progress * 4 + grain * 0.37, 1.0)
+				draw_circle(tip + Vector2(sin(grain * 5.4) * fall * 18, fall * fall * 76), 2, color)
+		else:
+			draw_line(tip, path[-1], color, 5, true)
+	var region: Rect2 = BOTTLE_CONTENT[id]
+	var height := 36.0 * region.size.y / region.size.x
+	draw_set_transform(tip, -1.88 + (1.0 - opacity) * 0.35)
+	draw_texture_rect_region(BOTTLES[id], Rect2(-18, -3, 36, height), region, Color(1, 1, 1, opacity))
+	draw_set_transform(Vector2.ZERO)
 
 func _draw_broth_surface(offset: Vector2) -> void:
 	var scale_to_bowl := Vector2(0.93, 1.15)
