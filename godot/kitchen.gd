@@ -74,8 +74,11 @@ var focused_customer := 0
 var arrivals := 1
 var checkpoint := 0.0
 var active_drag := ""
-var pour: Tween
-var pour_progress := 1.0
+enum Motion { TOPPING, SPICE, BROTH }
+var motion := Motion.SPICE
+var flying_piece := Sprite2D.new()
+var action_tween: Tween
+var motion_progress := 1.0
 var stage_ui: Control
 var hud: Control
 var modal: Control
@@ -117,6 +120,8 @@ func _ready() -> void:
 	stage_ui = Control.new()
 	stage_ui.theme = rebus.theme
 	add_child(stage_ui)
+	flying_piece.hide()
+	add_child(flying_piece)
 
 	var backdrop_layer := CanvasLayer.new()
 	backdrop_layer.layer = -1
@@ -247,7 +252,7 @@ func go_to(index: int) -> void:
 	if rebus.lift_running or get_viewport().gui_is_dragging():
 		return
 	if shift.station != index:
-		_stop_pour()
+		_stop_motion()
 		notice_box.hide()
 	shift.station = index
 	if index == 1:
@@ -266,15 +271,16 @@ func switch_ticket(index: int) -> void:
 		return
 	if shift.activate(index):
 		notice_box.hide()
-		_stop_pour()
+		_stop_motion()
 		rebus.selected_bowl = -1
 		refresh()
 		save()
 
-func _stop_pour() -> void:
-	if pour and pour.is_valid():
-		pour.kill()
-		pour_progress = 1.0
+func _stop_motion() -> void:
+	flying_piece.hide()
+	if action_tween and action_tween.is_valid():
+		action_tween.kill()
+		motion_progress = 1.0
 
 func refresh() -> void:
 	_frame_station()
@@ -540,36 +546,61 @@ func _drop(position: Vector2, data: Variant) -> void:
 func apply_item(id: String, position := Vector2(-1, -1)) -> void:
 	if shift.assigned.is_empty():
 		return
-	if position.x < 0.0:
+	var from_drag := position.x >= 0.0
+	if not from_drag:
 		var count: int = shift.assigned["toppings"].size()
 		position = Vector2(0.28 + 0.21 * (count % 3), 0.35 + 0.18 * (int(float(count) / 3.0) % 2))
 	if shift.station != KitchenShift.ISIAN:
 		return
 	var is_topping := KitchenShift.TOPPINGS.has(id)
-	var success := shift.add_topping(id, position.clamp(Vector2(0.14, 0.18), Vector2(0.86, 0.72))) if is_topping else shift.add_spice(id)
+	position = position.clamp(Vector2(0.14, 0.18), Vector2(0.86, 0.72))
+	var success := shift.add_topping(id, position) if is_topping else shift.add_spice(id)
 	if success:
 		show_notice("Tambah " + (KitchenShift.TOPPINGS[id] if is_topping else KitchenShift.SPICES[id]))
 		save()
 		refresh()
-		if not is_topping:
-			_stop_pour()
-			pour_progress = 0.0
-			pour = create_tween()
-			pour.tween_method(_set_pour_progress, 0.0, 1.0, 0.85)
+		if is_topping:
+			var duration := 0.3 if from_drag else 0.5
+			_start_motion(Motion.TOPPING, duration)
+			flying_piece.texture = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
+			var source := Vector2(PAN_START + PANS.keys().find(id) * PAN_STEP, _shelf_foot() - 32)
+			var target := BOWL_DROP.position + position * BOWL_DROP.size
+			var size := 68.0 if id == "ayam" else 55.0
+			var move := _move_piece.bind(target if from_drag else source, target, size)
+			move.call(0.0)
+			action_tween.parallel().tween_method(move, 0.0, 1.0, duration)
+		else:
+			_start_motion(Motion.SPICE, 0.85)
 
-func _set_pour_progress(value: float) -> void:
-	pour_progress = value
+func _move_piece(progress: float, source: Vector2, target: Vector2, size: float) -> void:
+	var t := minf(progress / 0.78, 1.0)
+	var bounce := sin(PI * maxf(0.0, progress - 0.78) / 0.22)
+	flying_piece.visible = progress < 1.0
+	flying_piece.position = source.lerp(target, t)
+	flying_piece.position.y -= sin(t * PI) * (26.0 if source == target else 56.0) + bounce * 9.0
+	flying_piece.scale = Vector2.ONE * size * (1.0 + sin(t * PI) * 0.24 - bounce * 0.09) / flying_piece.texture.get_size()
+
+func _start_motion(kind: Motion, duration: float) -> void:
+	_stop_motion()
+	motion = kind
+	motion_progress = 0.0
+	action_tween = create_tween()
+	action_tween.tween_method(_set_motion_progress, 0.0, 1.0, duration)
+
+func _set_motion_progress(value: float) -> void:
+	motion_progress = value
 	queue_redraw()
 
 func undo_item() -> void:
 	if shift.undo_last_item():
-		_stop_pour()
+		_stop_motion()
 		notice_box.hide()
 		save()
 		refresh()
 
 func select_broth(mode: String) -> void:
 	if shift.set_broth(mode):
+		_start_motion(Motion.BROTH, 0.95)
 		save()
 		refresh()
 
@@ -579,6 +610,7 @@ func serve_order() -> void:
 	var result := shift.serve()
 	if result.is_empty():
 		return
+	_stop_motion()
 	shift.station = KitchenShift.PESAN
 	save()
 	refresh()
@@ -654,6 +686,7 @@ func _confirm_reset() -> void:
 		reset_dialog.popup_centered(Vector2i(420, 175))
 
 func _start_new() -> void:
+	_stop_motion()
 	notice_box.hide()
 	_close_card()
 	shift = KitchenShift.new()
@@ -733,14 +766,18 @@ func _draw_prep() -> void:
 	draw_texture_rect_region(FOOD, art_box, Rect2(Vector2(cell) * 362.0, Vector2(362, 362)))
 	if bowl.is_empty():
 		return
-	if serving and bowl["broth"] == "Jadi satu":
+	var pouring := serving and motion == Motion.BROTH and motion_progress < 1.0
+	if serving and bowl["broth"] == "Jadi satu" and (not pouring or motion_progress > 0.36):
 		_draw_broth_surface(offset)
 	if not active_drag.is_empty():
 		draw_oval(BOWL_DROP.get_center(), Vector2(105, 39), Color(1.0, 0.90, 0.48, 0.24))
-	for entry in bowl["toppings"]:
+	for i in bowl["toppings"].size():
+		var entry: Dictionary = bowl["toppings"][i]
 		var id: String = entry["id"]
 		var point := BOWL_DROP.position + Vector2(float(entry["x"]), float(entry["y"])) * BOWL_DROP.size + offset
 		var size := 68.0 if id == "ayam" else 55.0
+		if flying_piece.visible and i == bowl["toppings"].size() - 1:
+			continue
 		var piece := Rect2(point - Vector2.ONE * size / 2.0, Vector2.ONE * size)
 		if id == "ayam":
 			draw_texture_rect(CHICKEN, piece, false)
@@ -748,12 +785,45 @@ func _draw_prep() -> void:
 			draw_texture_rect_region(FOOD, piece, Rect2(Vector2(TOPPING_CELLS[id]) * 362.0, Vector2(362, 362)))
 	var doses: Array = bowl["spice_steps"]
 	for index in doses.size():
-		var progress := pour_progress if index == doses.size() - 1 else 1.0
+		var progress := motion_progress if motion == Motion.SPICE and index == doses.size() - 1 else 1.0
 		if SPICE_COLORS.has(doses[index]):
 			_draw_seasoning(doses[index], index, BOWL_DROP.get_center() + offset, progress)
 	if serving and bowl["broth"] == "Pisah":
 		draw_oval(Vector2(898, 470 + float(BOWL_FOOT[Vector2i(2, 2)]) * 170 - 4), Vector2(50, 8), Color("#46251266"))
 		draw_texture_rect_region(FOOD, Rect2(811, 470, 170, 170), Rect2(724, 724, 362, 362))
+
+		if pouring and motion_progress < 0.6:
+			var fill := smoothstep(0.36, 0.6, motion_progress)
+			draw_oval(Vector2(896, 543), Vector2(49, 25), Color(0.96, 0.88, 0.8, 1.0 - fill))
+	if pouring:
+		_draw_ladle(Vector2(898, 540) if bowl["broth"] == "Pisah" else Vector2(627, 518))
+
+func _draw_ladle(target: Vector2) -> void:
+	var t := motion_progress
+	var tilt := smoothstep(0.1, 0.36, t) - smoothstep(0.72, 0.94, t)
+	var reach := smoothstep(0.0, 0.22, t) - smoothstep(0.8, 1.0, t)
+	var lip := target + Vector2(86.0 * (1.0 - reach), -120.0 - 36.0 * (1.0 - reach))
+	var amber := Color("#e99321")
+	var shine := Color("#fff1ae")
+	if t > 0.22 and t < 0.87:
+		var start := lip.lerp(target, smoothstep(0.75, 0.87, t))
+		var end := lip.lerp(target, smoothstep(0.22, 0.36, t))
+		draw_line(start, end, amber, 10.0 * tilt, true)
+		draw_line(start, end, shine, 3.0 * tilt, true)
+	if t > 0.36:
+		var ripple := fposmod((t - 0.36) * 4.0, 1.0)
+		draw_oval(target, Vector2(32, 10) * (0.1 + ripple), Color(1, 0.94, 0.64, 0.8 * (1.0 - ripple)))
+	draw_set_transform(lip, -0.65 * tilt, Vector2.ONE * maxf(reach, 0.001))
+	var handle := Vector2(142, -25)
+	draw_line(Vector2(60, 0), handle, INK, 16, true)
+	draw_line(Vector2(60, 0), handle, Color("#b76a35"), 11, true)
+	draw_line(Vector2(65, -3), handle - Vector2(3, 2), Color("#efb773"), 3, true)
+	draw_set_transform(lip + Vector2(36, -2).rotated(-0.65 * tilt) * reach, -0.65 * tilt, Vector2(maxf(reach, 0.001), maxf(reach, 0.001) * 0.52))
+	draw_circle(Vector2.ZERO, 36, INK)
+	draw_circle(Vector2.ZERO, 33, Color("#8b929a"))
+	draw_circle(Vector2(0, -4), 26 * (1.0 - smoothstep(0.38, 0.8, t)), amber)
+	draw_arc(Vector2.ZERO, 29, 0.4, 1.8, 16, Color("#e2e7eb"), 4, true)
+	draw_set_transform(Vector2.ZERO)
 
 # Rebuild each dose from its saved index so undo and resume show the same marks.
 func _draw_seasoning(id: String, index: int, center: Vector2, progress: float) -> void:
