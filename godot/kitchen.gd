@@ -198,7 +198,13 @@ func _scene_button(text: String, box: Rect2, fill: Color, action: Callable, ink 
 	return button
 
 func _process(delta: float) -> void:
-	if backgrounded or not shift.playing or is_instance_valid(modal):
+	if backgrounded or is_instance_valid(modal):
+		return
+	if notice_timer > 0.0:
+		notice_timer -= delta
+		if notice_timer <= 0.0:
+			notice_box.hide()
+	if not shift.playing:
 		return
 	if shift.finished():
 		_show_summary()
@@ -208,10 +214,6 @@ func _process(delta: float) -> void:
 	if checkpoint >= 2.0:
 		checkpoint = 0.0
 		save()
-	if notice_timer > 0.0:
-		notice_timer -= delta
-		if notice_timer <= 0.0:
-			notice_box.hide()
 	var waiting := _arrived()
 	if waiting != arrivals and not get_viewport().gui_is_dragging():
 		arrivals = waiting
@@ -238,6 +240,8 @@ func go_to(index: int) -> void:
 		return
 	if rebus.lift_running or get_viewport().gui_is_dragging():
 		return
+	if shift.station != index:
+		notice_box.hide()
 	shift.station = index
 	if index == 1:
 		shift.playing = true
@@ -247,8 +251,8 @@ func go_to(index: int) -> void:
 
 func take_order(index: int) -> void:
 	if shift.take_order(index):
-		show_notice("Tiket %s masuk." % KitchenShift.RECIPES[index]["name"])
 		go_to(1)
+		show_notice("Tiket %s masuk." % KitchenShift.RECIPES[index]["name"])
 
 func switch_ticket(index: int) -> void:
 	if rebus.lift_running or get_viewport().gui_is_dragging():
@@ -590,6 +594,7 @@ func _load_save(saved: Dictionary) -> void:
 		_show_summary()
 
 func _open_card(title: String, subtitle: String) -> Panel:
+	notice_box.hide()
 	modal = Control.new()
 	modal.size = view_size
 	modal.z_index = 10
@@ -618,6 +623,7 @@ func _confirm_reset() -> void:
 		reset_dialog.popup_centered(Vector2i(420, 175))
 
 func _start_new() -> void:
+	notice_box.hide()
 	_close_card()
 	shift = KitchenShift.new()
 	rebus.shift = shift

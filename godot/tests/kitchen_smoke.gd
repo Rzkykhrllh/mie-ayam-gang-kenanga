@@ -16,10 +16,13 @@ func _run() -> void:
 	game.backgrounded = false
 	game.rebus.backgrounded = false
 	expect(game.shift.station == 0 and game.shift.active_order < 0, "Starts at the counter")
+	game.go_to(KitchenShift.SAJIKAN)
+	game.go_to(KitchenShift.PESAN)
+	expect(not game.notice_box.visible, "The empty bowl message clears at the counter")
 	game.take_order(0)
 	expect(game.shift.station == 1 and game.shift.active_order == 0, "Taking Pak RT's order opens Rebus")
 	game.rebus._pick_pot(0)
-	game.shift.advance(11.0)
+	game.shift.advance(13.4)
 	game.rebus._lift(2)
 	await create_timer(1.0).timeout
 	expect(game.shift.bowl_at(2).get("kind") == "Keriting", "Cooked noodles land in the selected slot")
@@ -50,6 +53,8 @@ func _run() -> void:
 	game.go_to(KitchenShift.SAJIKAN)
 	game.select_broth("Pisah")
 	game.serve_order()
+	expect(game.shift.tickets[0]["result"]["scores"][1] == 100, "Noodles in the ready range get full points")
+	expect(not game.notice_box.visible, "The result clears ingredient messages")
 	expect(game.shift.tickets[0]["result"].get("score") == 100, "A complete correct bowl earns 100")
 	expect(game.shift.total_tips == 4000 and game.shift.active_order < 0, "Tipping is credited once and ticket closes")
 	game._finish_result()
