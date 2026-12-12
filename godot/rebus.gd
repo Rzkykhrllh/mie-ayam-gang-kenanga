@@ -20,7 +20,6 @@ const RED := Color("#ad4527")
 # The two front rims share a baseline. Project all positions from that plane.
 const VAT_RECT := Rect2(158, 490, 622, 228)
 const TRAY_RECT := Rect2(801, 490, 353, 228)
-const VANISHING_POINT := Vector2(647, -770)
 const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
 const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
 const NOODLE_PILES := [Rect2(72, 608, 112, 77), Rect2(197, 607, 114, 77)]
@@ -230,10 +229,10 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 	return button
 
 func _depth_scale(y: float) -> float:
-	return (y - VANISHING_POINT.y) / (VAT_RECT.end.y - VANISHING_POINT.y)
+	return CART.depth_scale(y, VAT_RECT.end.y)
 
 func _counter_point(x: float, y: float) -> Vector2:
-	return Vector2(lerpf(VANISHING_POINT.x, x, _depth_scale(y)), y)
+	return Vector2(lerpf(CART.VANISHING_POINT.x, x, _depth_scale(y)), y)
 
 func _row_y(index: int) -> float:
 	return VAT_RECT.position.y + (75.0 if index < 2 else 172.0)
@@ -424,36 +423,15 @@ Mi %s · %s" % [shift.assigned["kind"], shift.status(shift.assigned["ratio"])]
 			hint.text = "Angkat saat matang."
 	queue_redraw()
 
-# Undo the taper painted into each sprite before applying the shared perspective.
-# Each row gives the texture height, horizontal margin and distance from the back rim.
-func _draw_container(texture: Texture2D, box: Rect2, rows: Array[Vector3]) -> void:
-	var previous_left := Vector2.ZERO
-	var previous_right := Vector2.ZERO
-	for i in rows.size():
-		var row := rows[i]
-		var y := box.position.y + row.z
-		var depth := _depth_scale(minf(y, box.end.y))
-		var half_width := box.size.x * depth / (2.0 - 4.0 * row.y)
-		var x := lerpf(VANISHING_POINT.x, box.get_center().x, depth)
-		var left := Vector2(x - half_width, y)
-		var right := Vector2(x + half_width, y)
-		if i > 0:
-			var top := rows[i - 1].x
-			var points := PackedVector2Array([previous_left, previous_right, right, left])
-			var uv := PackedVector2Array([Vector2(0, top), Vector2(1, top), Vector2(1, row.x), Vector2(0, row.x)])
-			draw_polygon(points, PackedColorArray([Color.WHITE]), uv, texture)
-		previous_left = left
-		previous_right = right
-
 func _draw() -> void:
 	if embedded:
 		CART.draw_scene(self, CART.REBUS)
 		CART.draw_shelves(self, CART.REBUS)
-		_draw_container(VAT, VAT_RECT, [
+		CART.draw_surface(self, VAT, VAT_RECT, [
 			Vector3(0.064, 0.039, 0), Vector3(0.086, 0.038, 11),
 			Vector3(0.099, 0.037, 34), Vector3(0.87, 0.002, 228), Vector3(0.95, 0.002, 256),
 		])
-		_draw_container(TRAY, TRAY_RECT, [
+		CART.draw_surface(self, TRAY, TRAY_RECT, [
 			Vector3(0, 0.112, 0), Vector3(0.89, 0.01, 228), Vector3(1, 0.01, 256),
 		])
 		for index in NOODLE_PILES.size():

@@ -33,12 +33,13 @@ const BOTTLE_CONTENT := {
 # Bottles stand in one row on the counter between the last tray and the window post,
 # in the order of BOTTLES. Merica, the short shaker, stands on its own beside the board.
 const BOTTLE_BOXES := [
-	Rect2(880, 380, 44, 165), Rect2(930, 375, 45, 170), Rect2(981, 364, 48, 181),
-	Rect2(1035, 349, 51, 196), Rect2(762, 505, 58, 135),
+	Rect2(880, 386, 44, 159), Rect2(930, 382, 45, 163), Rect2(981, 371, 48, 174),
+	Rect2(1035, 375, 51, 170), Rect2(762, 508, 58, 132),
 ]
 # Ingredient trays rest on the lower shelf's top surface. PAN_FOOT is the share of the
 # tray art's height down to its lowest painted pixel (wadah-*-tumpuk.webp).
 const PAN_SIZE := Vector2(176, 85.25)
+const PAN_RIM := 51.0
 const PAN_FOOT := 0.952
 const PAN_START := 170.0
 const PAN_STEP := 205.0
@@ -598,6 +599,9 @@ static func bowl_summary(bowl: Dictionary) -> String:
 			parts.append(text)
 	return " · ".join(parts)
 
+func _pan_box(center: float) -> Rect2:
+	return Rect2(Vector2(center - PAN_SIZE.x * 0.5, _shelf_foot() - PAN_FOOT * PAN_SIZE.y), PAN_SIZE)
+
 func _build_prep() -> void:
 	var has_bowl := not shift.assigned.is_empty()
 	var serving := shift.station == KitchenShift.SAJIKAN
@@ -625,9 +629,12 @@ func _build_prep() -> void:
 	var index := 0
 	for id: String in PANS:
 		var center := PAN_START + index * PAN_STEP
-		var box := Rect2(center - PAN_SIZE.x * 0.5, _shelf_foot() - PAN_FOOT * PAN_SIZE.y, PAN_SIZE.x, PAN_SIZE.y)
+		var box := _pan_box(center)
+		# Include the back corners that lean toward the center of the cart.
+		var back_x := lerpf(CART.VANISHING_POINT.x, center, CART.depth_scale(box.position.y, box.position.y + PAN_RIM))
+		box = box.merge(Rect2(box.position + Vector2(back_x - center, 0), box.size))
 		var drag_art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
-		_ingredient_source(id, KitchenShift.TOPPINGS[id], box, PANS[id], drag_art, has_bowl)
+		_ingredient_source(id, KitchenShift.TOPPINGS[id], box, drag_art, has_bowl)
 		var tag := Rect2(center - 68, CART.TOP + CART.COOK_HEIGHT * 0.485 + 7, 136, 32)
 		_panel(stage_ui, tag, rebus.make_panel(STYLE.ENAMEL, STYLE.COBALT, 3, 999))
 		rebus.add_label(stage_ui, KitchenShift.TOPPINGS[id], tag, 18, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
@@ -639,7 +646,7 @@ func _build_prep() -> void:
 		art.region = BOTTLE_CONTENT[id]
 		art.filter_clip = true
 		var box: Rect2 = BOTTLE_BOXES[index]
-		_ingredient_source(id, KitchenShift.SPICES[id], box, art, art, has_bowl)
+		_ingredient_source(id, KitchenShift.SPICES[id], box, art, has_bowl)
 		var doses: int = shift.assigned.get("spice_steps", []).count(id)
 		if doses > 0:
 			var badge := _panel(stage_ui, Rect2(box.get_center().x - 22, box.end.y, 44, 30), rebus.make_panel(STYLE.COBALT, STYLE.ENAMEL, 2, 12))
@@ -672,14 +679,15 @@ func _choose_bowl(slot: int) -> void:
 		save()
 		refresh()
 
-func _ingredient_source(id: String, label: String, box: Rect2, art: Texture2D, drag_art: Texture2D, enabled: bool) -> void:
+func _ingredient_source(id: String, label: String, box: Rect2, drag_art: Texture2D, enabled: bool) -> void:
 	var button: Button = rebus.add_button(stage_ui, "", box, Color.TRANSPARENT, Callable(self, "apply_item").bind(id))
 	for style in ["normal", "pressed", "hover"]:
 		button.add_theme_stylebox_override(style, StyleBoxEmpty.new())
 	button.mouse_default_cursor_shape = Control.CURSOR_DRAG
 	button.tooltip_text = label
 	button.disabled = not enabled
-	_add_sprite(button, art, Rect2(Vector2.ZERO, box.size))
+	if BOTTLES.has(id):
+		_add_sprite(button, drag_art, Rect2(Vector2.ZERO, box.size))
 	button.set_drag_forwarding(Callable(self, "_drag_item").bind(button, id, drag_art), Callable(), Callable())
 
 func _drag_item(_position: Vector2, source: Button, id: String, art: Texture2D) -> Variant:
@@ -881,11 +889,22 @@ func _draw() -> void:
 	CART.draw_scene(self, CART.ISIAN if prep else CART.LAYANAN)
 	if prep:
 		CART.draw_shelves(self, CART.ISIAN)
-		for index in PANS.size():
-			draw_oval(Vector2(PAN_START + index * PAN_STEP, _shelf_foot() - 1), Vector2(80, 6), Color("#542d1270"))
+		var index := 0
+		for pan: Texture2D in PANS.values():
+			var center := PAN_START + index * PAN_STEP
+			var rim := _pan_box(center).grow_individual(-3, 0, -3, 0)
+			rim.size.y = PAN_RIM
+			draw_oval(Vector2(center, _shelf_foot() - 1), Vector2(80, 6), Color("#542d1270"))
+			CART.draw_surface(self, pan, rim, [
+				Vector3(0, 0.075, 0), Vector3(0.22, 0.075, 19),
+				Vector3(0.60, 0.017, PAN_RIM), Vector3(1, 0.017, PAN_SIZE.y),
+			])
+			index += 1
 		for bottle in BOTTLE_BOXES:
 			draw_oval(Vector2(bottle.get_center().x + 3, bottle.end.y - 4), Vector2(bottle.size.x * 0.48, 6), Color("#542d1266"))
-		draw_texture_rect(BOARD, CART.contained(BOARD, CART.prop_box(0.32, 0.746, 0.48, 0.38)), false)
+		CART.draw_surface(self, BOARD, Rect2(92, 534, 604, 176), [
+			Vector3(0, 0.117, 0), Vector3(0.82, 0.005, 176), Vector3(1, 0.005, 213),
+		])
 	else:
 		_draw_service()
 	if shift.station != KitchenShift.PESAN:
