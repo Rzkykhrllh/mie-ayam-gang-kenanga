@@ -35,4 +35,4 @@ $K stop
 
 ## Backlog
 
-`BACKLOG.md` lists the current priorities with acceptance criteria. Before you start an item, write your name under it and set its status to Dikerjakan. Base each PR on `godot-prototype` and merge with a merge commit, not a squash.
+`BACKLOG.md` lists the current priorities with acceptance criteria. Before you start an item, write your name under it and set its status to Dikerjakan. Base each PR on `gadot-main` and merge with a merge commit, not a squash.
