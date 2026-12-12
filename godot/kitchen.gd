@@ -3,6 +3,7 @@ extends Node2D
 const REBUS := preload("res://rebus.tscn")
 const CART := preload("res://cart_view.gd")
 const STYLE := preload("res://ui_style.gd")
+const LADLE := preload("res://assets/gerobak/sendok-kuah.png")
 const BOARD := preload("res://assets/gerobak/talenan.webp")
 const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
 const FOOD := preload("res://assets/mie-dan-topping.png")
@@ -65,7 +66,7 @@ const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
 const BOWL := Rect2(277, 460, 264, 264)
-const BOWL_DROP := Rect2(303, 508, 212, 116)
+const BOWL_DROP := Rect2(303, 538, 212, 88)
 const SERVING_BOWL := Rect2(495, 386, 264, 264)
 
 var shift := KitchenShift.new()
@@ -768,7 +769,7 @@ func undo_item() -> void:
 
 func select_broth(mode: String) -> void:
 	if shift.set_broth(mode):
-		_start_motion(Motion.BROTH, 0.95)
+		_start_motion(Motion.BROTH, 1.65)
 		save()
 		refresh()
 
@@ -935,7 +936,7 @@ func _draw_prep() -> void:
 	var offset := art_box.position - BOWL.position
 	var bowl := shift.assigned
 	var foot := art_box.position.y + art_box.size.y * (0.94 if bowl.is_empty() else 0.90)
-	draw_oval(Vector2(art_box.get_center().x, foot - 6), Vector2(77, 10), Color("#46251266"))
+	draw_oval(Vector2(art_box.get_center().x, foot - 11), Vector2(62, 24), Color("#46251266"))
 	if bowl.is_empty():
 		draw_texture_rect_region(FOOD, art_box, Rect2(1086, 0, 362, 362))
 		return
@@ -943,11 +944,11 @@ func _draw_prep() -> void:
 	var mixed: bool = serving and bowl["broth"] == "Jadi satu"
 	var fill_amount := smoothstep(0.36, 0.74, motion_progress) if pouring else 1.0
 	if not mixed or fill_amount < 1.0:
-		draw_texture_rect(rebus.bowl_art(bowl["kind"]), art_box, false)
+		_draw_noodles(rebus.bowl_art(bowl["kind"]), art_box.position)
 	if mixed:
-		draw_texture_rect(rebus.bowl_art(bowl["kind"], true), art_box, false, Color(1, 1, 1, fill_amount))
+		_draw_noodles(rebus.bowl_art(bowl["kind"], true), art_box.position, fill_amount)
 	if not active_drag.is_empty():
-		draw_oval(BOWL_DROP.get_center(), Vector2(105, 39), Color(1.0, 0.90, 0.48, 0.24))
+		draw_oval(BOWL_DROP.get_center(), BOWL_DROP.size * 0.5, Color(1.0, 0.90, 0.48, 0.24))
 	for i in bowl["toppings"].size():
 		var entry: Dictionary = bowl["toppings"][i]
 		var id: String = entry["id"]
@@ -973,34 +974,48 @@ func _draw_prep() -> void:
 			var fill := smoothstep(0.36, 0.6, motion_progress)
 			draw_oval(Vector2(896, 543), Vector2(49, 25), Color(0.96, 0.88, 0.8, 1.0 - fill))
 	if pouring:
-		_draw_ladle(Vector2(898, 540) if bowl["broth"] == "Pisah" else Vector2(627, 500))
+		_draw_ladle(Vector2(898, 540) if bowl["broth"] == "Pisah" else BOWL_DROP.get_center() + offset)
+
+# Project the opening and the wall separately at the front edge of the rim.
+func _draw_noodles(sprite: AtlasTexture, origin: Vector2, opacity := 1.0) -> void:
+	var tint := Color(1, 1, 1, opacity)
+	draw_texture_rect_region(sprite, Rect2(origin + Vector2(0, 34), Vector2(264, 136)), Rect2(0, 0, 627, 420), tint)
+	draw_texture_rect_region(sprite, Rect2(origin + Vector2(0, 170), Vector2(264, 102)), Rect2(0, 420, 627, 207), tint)
 
 func _draw_ladle(target: Vector2) -> void:
 	var t := motion_progress
-	var tilt := smoothstep(0.1, 0.36, t) - smoothstep(0.72, 0.94, t)
-	var reach := smoothstep(0.0, 0.22, t) - smoothstep(0.8, 1.0, t)
-	var lip := target + Vector2(86.0 * (1.0 - reach), -120.0 - 36.0 * (1.0 - reach))
-	var amber := Color("#e99321")
-	var shine := Color("#fff1ae")
-	if t > 0.22 and t < 0.87:
-		var start := lip.lerp(target, smoothstep(0.75, 0.87, t))
-		var end := lip.lerp(target, smoothstep(0.22, 0.36, t))
-		draw_line(start, end, amber, 10.0 * tilt, true)
-		draw_line(start, end, shine, 3.0 * tilt, true)
-	if t > 0.36:
-		var ripple := fposmod((t - 0.36) * 4.0, 1.0)
-		draw_oval(target, Vector2(32, 10) * (0.1 + ripple), Color(1, 0.94, 0.64, 0.8 * (1.0 - ripple)))
-	draw_set_transform(lip, -0.65 * tilt, Vector2.ONE * maxf(reach, 0.001))
-	var handle := Vector2(142, -25)
-	draw_line(Vector2(60, 0), handle, INK, 16, true)
-	draw_line(Vector2(60, 0), handle, Color("#b76a35"), 11, true)
-	draw_line(Vector2(65, -3), handle - Vector2(3, 2), Color("#efb773"), 3, true)
-	draw_set_transform(lip + Vector2(36, -2).rotated(-0.65 * tilt) * reach, -0.65 * tilt, Vector2(maxf(reach, 0.001), maxf(reach, 0.001) * 0.52))
-	draw_circle(Vector2.ZERO, 36, INK)
-	draw_circle(Vector2.ZERO, 33, Color("#8b929a"))
-	draw_circle(Vector2(0, -4), 26 * (1.0 - smoothstep(0.38, 0.8, t)), amber)
-	draw_arc(Vector2.ZERO, 29, 0.4, 1.8, 16, Color("#e2e7eb"), 4, true)
+	var reach := smoothstep(0.0, 0.23, t) - smoothstep(0.79, 1.0, t)
+	var tilt := smoothstep(0.16, 0.46, t) - smoothstep(0.67, 0.89, t)
+	var angle := -0.64 * tilt
+	var lip := target + Vector2(104 * (1 - reach), -115 - 60 * (1 - reach) + tilt * 17)
+	var gold := Color("#f29918")
+	var fade := smoothstep(0, 0.12, t) - smoothstep(0.87, 1, t)
+	var scale_factor := 0.118
+	# Keep the spout fixed while the handle turns.
+	draw_set_transform(lip, angle, Vector2.ONE * scale_factor)
+	draw_texture(LADLE, Vector2(-88, -469), Color(1, 1, 1, fade))
+	var volume := 1.0 - smoothstep(0.32, 0.76, t)
+	if volume > 0:
+		var center := Vector2(100 + 282 * volume, -11)
+		draw_set_transform(lip + center.rotated(angle) * scale_factor, angle, Vector2(1, 0.273))
+		draw_circle(Vector2.ZERO, 34 * volume, Color(0.98, 0.58, 0.06, fade), true, -1, true)
+		draw_arc(Vector2.ZERO, 30 * volume, 3.4, 4.9, 16, Color(1, 0.9, 0.52, fade), 2, true)
 	draw_set_transform(Vector2.ZERO)
+	if t > 0.26 and t < 0.84:
+		var flow := smoothstep(0.26, 0.39, t) - smoothstep(0.66, 0.84, t)
+		var start := lip.lerp(target, smoothstep(0.73, 0.84, t))
+		var end := lip.lerp(target, pow(smoothstep(0.26, 0.38, t), 2))
+		var neck := lip + Vector2(12 + 26 * volume, -2).rotated(angle)
+		if t < 0.74:
+			draw_line(neck, lip, gold, 12 * flow, true)
+		draw_line(start, end, gold, 11 * flow, true)
+		draw_line(start + Vector2(-2, 0), end + Vector2(-2, 0), Color("#ffdf70"), 3 * flow, true)
+		draw_circle(end, 5 * flow, gold)
+	if t > 0.38 and t < 0.9:
+		var wave := fposmod((t - 0.38) * 5.77, 1.0)
+		draw_set_transform(target, 0, Vector2(1, 0.34))
+		draw_arc(Vector2.ZERO, 6 + wave * 28, 0, TAU, 36, Color(1, 0.93, 0.6, 1 - wave), 3, true)
+		draw_set_transform(Vector2.ZERO)
 
 # Rebuild each dose from its saved index so undo and resume show the same marks.
 func _draw_seasoning(id: String, index: int, center: Vector2, progress: float) -> void:
