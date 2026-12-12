@@ -19,16 +19,16 @@ const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
 # Status capsule on an 8 px grid: padding, label, gap, bar, padding.
 const CAPSULE_PAD := 8.0
-const CAPSULE_LABEL_H := 20.0
+const CAPSULE_LABEL_H := 22.0
 const CAPSULE_GAP := 6.0
-const CAPSULE_BAR_H := 8.0
+const CAPSULE_BAR_H := 12.0
 const CAPSULE_WIDTH := 80.0
-const CAPSULE_TAIL := 8.0
+const CAPSULE_TAIL := 10.0
 # The bottom rim is thicker so the plate reads as raised; the bar keeps 8 px above it.
 const CAPSULE_RIM := 3.0
-# Status tints for the enamel plate. Rim, ink and the plate itself come from ui_style.gd.
+# Status tint for a ready plate. Rim, ink and the plate itself come from ui_style.gd.
+# An overcooked plate is solid pen red with cream letters, so it stands out from its neighbour.
 const ENAMEL_READY := Color("#fbe3a0")
-const ENAMEL_OVER := Color("#f3c6b6")
 # The two front rims share a baseline. Project all positions from that plane.
 const VAT_RECT := Rect2(158, 490, 622, 228)
 const TRAY_RECT := Rect2(801, 490, 353, 228)
@@ -99,7 +99,7 @@ func _ready() -> void:
 	over_style = make_panel(Color("#f5c4b8"), STYLE.PEN_RED, 3, 14)
 	plate_style = make_plate(STYLE.ENAMEL, STYLE.COBALT)
 	plate_ready_style = make_plate(ENAMEL_READY, STYLE.COBALT)
-	plate_over_style = make_plate(ENAMEL_OVER, STYLE.PEN_RED)
+	plate_over_style = make_plate(STYLE.PEN_RED, STYLE.PEN_RED.darkened(0.35))
 	plate_shadow_style = make_panel(Color(0.03, 0.14, 0.2, 0.3), Color.TRANSPARENT, 0, 14)
 	plate_shadow_style.shadow_color = Color(0.03, 0.14, 0.2, 0.22)
 	plate_shadow_style.shadow_size = 5
@@ -138,7 +138,7 @@ func _ready() -> void:
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
 		slot_buttons.append(slot)
-		slot_labels.append(add_label(ui, "", status_rect(index), 16 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
+		slot_labels.append(add_label(ui, "", status_rect(index), 18 if embedded else 14, STYLE.COBALT_DARK if embedded else INK, HORIZONTAL_ALIGNMENT_CENTER))
 		slot_labels[-1].vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	for index in RebusShift.KINDS.size():
 		var kind: String = RebusShift.KINDS[index]
@@ -438,7 +438,7 @@ func sync() -> void:
 			var status := "Rebus" if amount < RebusShift.READY_AT else ("Siap angkat" if amount <= RebusShift.OVER_AT else "Kelewat")
 			slot_labels[index].text = "Diangkat" if index == dragged_pot else ("Siap" if embedded and status == "Siap angkat" else status)
 			if embedded:
-				slot_labels[index].add_theme_color_override("font_color", STYLE.PEN_RED if status == "Kelewat" and index != dragged_pot else STYLE.COBALT_DARK)
+				slot_labels[index].add_theme_color_override("font_color", STYLE.ENAMEL if status == "Kelewat" and index != dragged_pot else STYLE.COBALT_DARK)
 			if embedded:
 				slot_labels[index].position = status_label_rect(index).position
 				slot_labels[index].size = status_label_rect(index).size
@@ -589,7 +589,7 @@ func _draw_cook_bar(bar: Rect2, seconds: float, times: Dictionary) -> void:
 	draw_line(Vector2(bar.position.x + 3, bar.end.y + 1), Vector2(bar.end.x - 3, bar.end.y + 1), Color(1, 1, 1, 0.7), 1.0)
 	draw_style_box(bar_frame_style, bar)
 	# A cobalt tab marks the time; it overhangs the groove by 3 px, inside the plate padding.
-	var pin := Rect2(pin_x - 3, bar.position.y - 3, 6, bar.size.y + 6)
+	var pin := Rect2(pin_x - 4, bar.position.y - 3, 8, bar.size.y + 6)
 	draw_style_box(bar_pin_style, pin)
 	draw_line(pin.position + Vector2(2, 2), Vector2(pin.position.x + 2, pin.end.y - 2), Color(1, 1, 1, 0.45), 1.0)
 
@@ -599,8 +599,8 @@ func _draw_capsule_tail(capsule: Rect2, points_left: bool, style: StyleBoxFlat) 
 	var out := -CAPSULE_TAIL if points_left else CAPSULE_TAIL
 	var mid := capsule.get_center().y
 	var tip := Vector2(side + out, mid)
-	var top := Vector2(side - out * 0.5, mid - 7)
-	var bottom := Vector2(side - out * 0.5, mid + 7)
+	var top := Vector2(side - out * 0.5, mid - 9)
+	var bottom := Vector2(side - out * 0.5, mid + 9)
 	draw_colored_polygon(PackedVector2Array([top, tip, bottom]), style.bg_color)
 	var width := float(style.border_width_left)
 	if width > 0.0:
