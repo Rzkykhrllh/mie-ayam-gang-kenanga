@@ -45,6 +45,17 @@ func _run() -> void:
 	expect(resumed.restore(RebusSaveSlot.load_shift(save_path)), "Continue loads the full kitchen save")
 	expect(resumed.active_order == 0 and resumed.station == KitchenShift.ISIAN, "Save restores active ticket and station")
 	expect(resumed.assigned["toppings"].size() == 3 and resumed.assigned["spice_steps"] == ["merica"], "Save restores ingredients and seasoning")
+	var prepared_id := int(resumed.assigned["id"])
+	for slot in RebusShift.TRAY_CAPACITY:
+		resumed.start(slot, "Kecil")
+		resumed.lift(slot, slot)
+	expect(resumed.choose_bowl(1) and resumed.stock.size() == 4, "A full tray can exchange a bowl")
+	expect(resumed.assigned["toppings"].is_empty() and resumed.assigned["kind"] == "Kecil", "The new bowl has its own ingredients")
+	var swapped := KitchenShift.new()
+	expect(swapped.restore(JSON.parse_string(JSON.stringify(resumed.snapshot()))), "A swap survives save and resume")
+	expect(swapped.choose_bowl(1) and int(swapped.assigned["id"]) == prepared_id, "The old bowl uses the vacated slot")
+	expect(swapped.assigned["spice_steps"] == ["merica"] and swapped.assigned["toppings"].size() == 3, "The old bowl keeps its ingredients")
+	expect(swapped.undo_last_item() and swapped.assigned["spice_steps"].is_empty(), "Undo follows the selected bowl")
 	var older_save: Dictionary = RebusSaveSlot.load_shift(save_path)
 	older_save["kitchen"].erase("station_version")
 	older_save["kitchen"]["station"] = 4

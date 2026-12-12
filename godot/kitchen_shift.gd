@@ -55,6 +55,22 @@ func assign(bowl_id: int) -> bool:
 	tickets[active_order]["bowl"] = assigned
 	return true
 
+# A bowl keeps its ingredients. If its old slot is full, use the slot just vacated.
+func choose_bowl(slot: int) -> bool:
+	var next := bowl_at(slot)
+	if active_order < 0 or next.is_empty():
+		return false
+	if assigned.is_empty():
+		return assign(int(next["id"]))
+	var previous := assigned
+	var old_slot := int(previous.get("slot", -1))
+	previous["slot"] = old_slot if old_slot >= 0 and old_slot < TRAY_CAPACITY and bowl_at(old_slot).is_empty() else slot
+	stock[stock.find(next)] = previous
+	assigned = next
+	_prepare_bowl(assigned)
+	tickets[active_order]["bowl"] = assigned
+	return true
+
 func add_topping(id: String, position: Vector2) -> bool:
 	if assigned.is_empty() or not TOPPINGS.has(id) or assigned["toppings"].size() >= 12:
 		return false
