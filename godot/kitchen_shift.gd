@@ -134,9 +134,15 @@ func serve() -> Dictionary:
 	var result := {"name": recipe["name"], "score": score, "tip": score * 40, "scores": scores}
 	order["result"] = result
 	total_tips += int(result["tip"])
+	_select_open_ticket()
+	return result
+
+func _select_open_ticket() -> void:
 	active_order = -1
 	assigned = {}
-	return result
+	for index in tickets.size():
+		if activate(index):
+			return
 
 func served_count() -> int:
 	return tickets.filter(func(ticket: Dictionary) -> bool: return not ticket["result"].is_empty()).size()
@@ -185,10 +191,8 @@ func restore(data: Dictionary) -> bool:
 	station = clampi(saved_station, PESAN, SAJIKAN)
 	playing = bool(saved.get("playing", false))
 	var restored_active := int(saved.get("active_order", -1))
-	active_order = -1
-	assigned = {}
-	if restored_active >= 0:
-		activate(restored_active)
+	if not activate(restored_active):
+		_select_open_ticket()
 	return true
 
 static func recipe_text(items: Dictionary, names: Dictionary) -> String:

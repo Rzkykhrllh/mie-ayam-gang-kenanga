@@ -85,7 +85,7 @@ func _run() -> void:
 	game.serve_order()
 	game._finish_result()
 
-	game.take_order(2)
+	expect(game.shift.active_order == 2 and not game.ticket_empty.visible, "The remaining ticket stays active after service")
 	game.rebus._pick_kind("Keriting")
 	game.rebus._pick_pot(0)
 	game.shift.advance(11.0)
