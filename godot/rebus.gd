@@ -3,6 +3,8 @@ extends Node2D
 signal bowl_assigned
 
 const CART := preload("res://cart_view.gd")
+const STRAINERS := preload("res://assets/gerobak/saringan.png")
+const BOWLS := preload("res://assets/gerobak/mangkuk-mi.png")
 const VAT := preload("res://assets/gerobak/bak-rebus.webp")
 const TRAY := preload("res://assets/gerobak/loyang-mangkuk.webp")
 const COOK_STATION := preload("res://assets/meja-rebus.png")
@@ -17,7 +19,7 @@ const RED := Color("#ad4527")
 # Ground points are calibrated to the water and wooden tray in meja-rebus.png.
 const VAT_RECT := Rect2(243, 488, 538, 338)
 const BASKET_SIZE := 118.0
-const CART_BOWLS := [Vector2(0.695, 0.64), Vector2(0.825, 0.64), Vector2(0.695, 0.79), Vector2(0.835, 0.79)]
+const CART_BOWLS := [Vector2(0.706, 0.642), Vector2(0.814, 0.642), Vector2(0.701, 0.766), Vector2(0.819, 0.766)]
 const SPOTS := [Vector2(223, 378), Vector2(529, 378), Vector2(231, 461), Vector2(520, 461)]
 const TRAY_SLOTS := [Vector2(790, 406), Vector2(896, 406), Vector2(786, 495), Vector2(912, 495)]
 const NOODLE_PILES := [Rect2(72, 608, 112, 77), Rect2(197, 607, 114, 77)]
@@ -104,7 +106,7 @@ func _ready() -> void:
 		bowl_state = add_label(ui, "", Rect2(735, 588, 230, 34), 15, INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	for index in RebusShift.SLOT_COUNT:
 		var art := basket_rect(index)
-		var target := Rect2(art.get_center() + Vector2(-51, -15), Vector2(122, 62)) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
+		var target := Rect2(art.get_center() + Vector2(-46, -15), Vector2(92, 62)) if embedded else Rect2(art.position + Vector2(10, art.size.y * 0.32), Vector2(art.size.x - 20, art.size.y * 0.62))
 		var slot := add_button(ui, "", target, Color.TRANSPARENT, Callable(self, "_pick_pot").bind(index))
 		slot.tooltip_text = "Saringan %d" % (index + 1)
 		slot.set_drag_forwarding(Callable(self, "_begin_basket_drag").bind(index), Callable(self, "_can_drop_noodle").bind(index), Callable(self, "_drop_noodle").bind(index))
@@ -127,7 +129,7 @@ func _ready() -> void:
 	lift_button = add_button(ui, "Angkat", Rect2(842, 398, 136, 60) if embedded else Rect2(573, 640, 123, 42), PAPER, _lift)
 	lift_button.add_theme_font_size_override("font_size", 23 if embedded else 16)
 	for slot_index in RebusShift.TRAY_CAPACITY:
-		var bowl_button := add_button(ui, "", bowl_rect(slot_index).grow(-4), Color.TRANSPARENT, Callable(self, "_select_bowl").bind(slot_index))
+		var bowl_button := add_button(ui, "", bowl_rect(slot_index).grow_individual(-4, -14, -4, -14) if embedded else bowl_rect(slot_index).grow(-4), Color.TRANSPARENT, Callable(self, "_select_bowl").bind(slot_index))
 		bowl_button.set_drag_forwarding(Callable(), Callable(self, "_can_drop_basket").bind(slot_index), Callable(self, "_drop_basket").bind(slot_index))
 		tray_buttons.append(bowl_button)
 		if embedded:
@@ -229,7 +231,8 @@ func add_button(parent: Node, text: String, box: Rect2, color: Color, action: Ca
 func basket_rect(index: int) -> Rect2:
 	if embedded:
 		# The water occupies the upper half of the vat. Leave space for the handles.
-		var center_in_vat := Vector2(185 if index % 2 == 0 else 333, 73 if index < 2 else 135)
+		var spread := 54 if index < 2 else 93
+		var center_in_vat := Vector2(259 + (-spread if index % 2 == 0 else spread), 73 if index < 2 else 135)
 		return Rect2(VAT_RECT.position + center_in_vat - Vector2.ONE * BASKET_SIZE / 2, Vector2.ONE * BASKET_SIZE)
 	var dimensions := Vector2(149, 99) if index < 2 else Vector2(161, 108)
 	var center: Vector2 = SPOTS[index]
@@ -238,25 +241,25 @@ func basket_rect(index: int) -> Rect2:
 func bowl_rect(index: int) -> Rect2:
 	if embedded:
 		var pos: Vector2 = CART_BOWLS[index]
-		return CART.prop_box(pos.x, pos.y, 0.12, 0.12 * CART.WIDTH / CART.COOK_HEIGHT)
+		return CART.prop_box(pos.x, pos.y, 0.092, 0.092 * CART.WIDTH / CART.COOK_HEIGHT)
 	var dimensions := Vector2(99, 78) if index < 2 else Vector2(110, 89)
 	var center: Vector2 = TRAY_SLOTS[index]
 	return Rect2(center - dimensions * 0.5, dimensions)
 
 func basket_flipped(index: int) -> bool:
-	return not embedded and (index == 1 or index == 2)
+	return index == 1 or index == 2
 
 func bowl_number_rect(index: int) -> Rect2:
 	var center := bowl_rect(index).get_center()
 	if embedded:
-		return Rect2(center.x - 17, center.y + 34, 34, 32)
+		return Rect2(center.x - 17, center.y + 23, 34, 32)
 	return Rect2(center.x - 13, center.y + 38, 26, 24)
 
 func status_rect(index: int) -> Rect2:
 	if embedded:
 		var center := basket_rect(index).get_center()
 		var width := 36.0 if shift.pots[index].is_empty() and drag_kind != "noodle" else 132.0
-		var x_center := VAT_RECT.position.x + 66 if index % 2 == 0 else VAT_RECT.end.x - 66
+		var x_center := VAT_RECT.position.x + 40 if index % 2 == 0 else VAT_RECT.end.x - 40
 		return Rect2(x_center - width * 0.5, center.y, width, 30)
 	var x := 62.0 if index % 2 == 0 else 609.0
 	return Rect2(x, SPOTS[index].y + 11, 84, 24)
@@ -332,7 +335,7 @@ func _begin_basket_drag(_position: Vector2, index: int) -> Variant:
 	drag_kind = "basket"
 	dragged_pot = index
 	drag_ratio = shift.ratio(index)
-	slot_buttons[index].set_drag_preview(_drag_image(atlas(cell_for(shift.pots[index]["kind"], true)), 133))
+	slot_buttons[index].set_drag_preview(_drag_image(strainer_art(shift.pots[index]["kind"]), 174))
 	sync()
 	return {"drag": "basket", "pot": index}
 
@@ -453,7 +456,7 @@ func _draw() -> void:
 			if picked_pot == index and not pot.is_empty():
 				draw_ground_oval(foot, Vector2(art.size.x * 0.36, art.size.y * 0.17), Color("#faed85"), false)
 			if pot.is_empty():
-				draw_food(cell_for("", true), art, flipped)
+				_draw_strainer("", art, flipped)
 			else:
 				_draw_boiling_basket(index, art, flipped)
 	# Status capsules go on top of every basket so the front row never hides the back row's timer.
@@ -478,8 +481,10 @@ func _draw() -> void:
 		draw_ground_oval(foot + Vector2(4, 1), Vector2(art.size.x * 0.33, 9), Color(0.32, 0.15, 0.05, 0.29))
 		if slot == selected_bowl or (drag_kind == "basket" and bowl.is_empty()):
 			draw_ground_oval(foot, Vector2(art.size.x * 0.44, 16), Color("#fff0a1"), false)
-		var preview_cell := Vector2i(3, 0) if bowl.is_empty() else cell_for(bowl["kind"], false)
-		draw_food(preview_cell, art, false)
+		if bowl.is_empty():
+			draw_texture_rect_region(FOOD, art, Rect2(1086, 0, 362, 362))
+		else:
+			draw_texture_rect(bowl_art(bowl["kind"]), art, false)
 		if embedded:
 			draw_style_box(cream_style, bowl_number_rect(slot))
 
@@ -493,7 +498,7 @@ func _draw_boiling_basket(index: int, art: Rect2, flipped: bool) -> void:
 	var strength := 0.45 + heat * 0.55 + late * 0.25
 	art.position.y += (sin(phase * 8.0) * 2.0 + sin(phase * 13.0)) * strength
 	art.position.y += 9.0 * sin(seconds * 15.0) * exp(-seconds * 5.0)
-	draw_food(cell_for(shift.pots[index]["kind"], true), art, flipped)
+	_draw_strainer(shift.pots[index]["kind"], art, flipped)
 
 	var surface := art.get_center() + art.size * Vector2(-0.09 if flipped else 0.09, 0.12)
 	var unit := art.size.x / 180.0
@@ -535,25 +540,26 @@ func draw_ground_oval(center: Vector2, radii: Vector2, color: Color, filled := t
 	draw_circle(Vector2.ZERO, radii.x, color, filled, -1.0 if filled else 3.0, true)
 	draw_set_transform(Vector2.ZERO)
 
-func cell_for(kind: String, basket: bool) -> Vector2i:
-	if basket:
-		return Vector2i(1 if kind == "Keriting" else (2 if kind == "Kecil" else 0), 0)
-	return Vector2i(0 if kind == "Keriting" else 1, 1)
-
-func draw_food(cell: Vector2i, rect: Rect2, flipped: bool) -> void:
-	if flipped:
-		draw_set_transform(rect.get_center(), 0, Vector2(-1, 1))
-		draw_texture_rect_region(FOOD, Rect2(-rect.size * 0.5, rect.size), Rect2(Vector2(cell * 362), Vector2(362, 362)))
-		draw_set_transform(Vector2.ZERO)
-	else:
-		draw_texture_rect_region(FOOD, rect, Rect2(Vector2(cell * 362), Vector2(362, 362)))
-
-func atlas(cell: Vector2i) -> AtlasTexture:
+static func bowl_art(kind: String, broth := false) -> AtlasTexture:
 	var texture := AtlasTexture.new()
-	texture.atlas = FOOD
-	texture.region = Rect2(Vector2(cell * 362), Vector2(362, 362))
+	texture.atlas = BOWLS
+	texture.region = Rect2(0 if kind == "Keriting" else 627, 627 if broth else 0, 627, 627)
 	texture.filter_clip = true
 	return texture
+
+static func strainer_art(kind: String) -> AtlasTexture:
+	var texture := AtlasTexture.new()
+	texture.atlas = STRAINERS
+	var x := 54 if kind.is_empty() else (532 if kind == "Keriting" else 1024)
+	texture.region = Rect2(x, 22, 428, 958)
+	texture.filter_clip = true
+	return texture
+
+func _draw_strainer(kind: String, art: Rect2, flipped: bool) -> void:
+	var surface := art.get_center() + art.size * Vector2(-0.09 if flipped else 0.09, 0.12)
+	draw_set_transform(surface, 0, Vector2(-1 if flipped else 1, 1))
+	draw_texture_rect(strainer_art(kind), Rect2(art.size * Vector2(-0.36, -0.78), art.size * Vector2(0.72, 1.16)), false)
+	draw_set_transform(Vector2.ZERO)
 
 func ready_stock() -> Array[Dictionary]:
 	return shift.stock.filter(func(bowl: Dictionary) -> bool: return int(bowl["id"]) != pending_bowl_id)
@@ -594,22 +600,23 @@ func _lift(target_slot := -1, lifted_ratio := -1.0) -> void:
 	_save()
 	var origin := basket_rect(index).get_center()
 	lift_rig.position = landing - Vector2(21, 6) if landed_by_drag else origin
-	lift_sprite.texture = atlas(cell_for(portion["kind"], true))
+	lift_sprite.texture = strainer_art(portion["kind"])
 	lift_sprite.flip_h = basket_flipped(index)
-	lift_sprite.scale = basket_rect(index).size / 362.0
+	lift_sprite.scale = basket_rect(index).size * Vector2(0.72, 1.16) / lift_sprite.texture.get_size()
+	lift_sprite.offset = Vector2(0, -145)
 	lift_rig.show()
 	animator.play("angkat", -1.0, 1.6 if landed_by_drag else 1.0)
 	sync()
 	await animator.animation_finished
 	lift_rig.hide()
-	bowl_flight.texture = atlas(cell_for(portion["kind"], false))
+	bowl_flight.texture = bowl_art(portion["kind"])
 	bowl_flight.position = landing - Vector2(0, 21) if landed_by_drag else origin + Vector2(22, -65)
-	bowl_flight.scale = Vector2.ONE * 0.27
+	bowl_flight.scale = Vector2.ONE * 0.15
 	bowl_flight.show()
 	var flight := create_tween().set_parallel(true)
 	var duration := 0.21 if landed_by_drag else 0.38
 	flight.tween_property(bowl_flight, "position", landing, duration).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-	flight.tween_property(bowl_flight, "scale", bowl_rect(landing_slot).size / 362.0, duration).set_trans(Tween.TRANS_BACK)
+	flight.tween_property(bowl_flight, "scale", bowl_rect(landing_slot).size / bowl_flight.texture.get_size(), duration).set_trans(Tween.TRANS_BACK)
 	await flight.finished
 	bowl_flight.hide()
 	pending_bowl_id = -1

@@ -42,7 +42,7 @@ const PAN_FOOT := 0.952
 const PAN_START := 170.0
 const PAN_STEP := 205.0
 # Lowest painted pixel of each bowl cell in mie-dan-topping.png, as a share of the cell.
-const BOWL_FOOT := {Vector2i(3, 0): 0.961, Vector2i(0, 1): 0.906, Vector2i(1, 1): 0.906, Vector2i(2, 2): 0.84}
+const SIDE_BOWL_FOOT := 0.84
 const ICONS := preload("res://assets/ikon-ui.png")
 const STATION_ICONS := [Vector2i(0, 0), Vector2i(1, 0), Vector2i(2, 0), Vector2i(1, 1)]
 # Landscape phone layout. The cart scene keeps its own 1280-wide coordinates. Each station
@@ -61,9 +61,9 @@ const PAPER := Color("#fff1d2")
 const GREEN := Color("#38642e")
 const LIME := Color("#edf18b")
 const RED := Color("#ad4527")
-const BOWL := Rect2(262, 474, 294, 294)
-const BOWL_DROP := Rect2(297, 555, 224, 122)
-const SERVING_BOWL := Rect2(480, 359, 294, 294)
+const BOWL := Rect2(277, 460, 264, 264)
+const BOWL_DROP := Rect2(303, 508, 212, 116)
+const SERVING_BOWL := Rect2(495, 386, 264, 264)
 
 var shift := KitchenShift.new()
 var rebus
@@ -403,8 +403,7 @@ func _update_ticket() -> void:
 	if recipe.is_empty():
 		return
 	var y := 62.0
-	var noodle_cell := Vector2i(0 if recipe["kind"] == "Keriting" else 1, 1)
-	y = _ticket_row(y, _art(FOOD, noodle_cell, 362), "Mi " + str(recipe["kind"]).to_lower(), 0, true)
+	y = _ticket_row(y, rebus.bowl_art(recipe["kind"]), "Mi " + str(recipe["kind"]).to_lower(), 0, true)
 	for id: String in recipe["toppings"]:
 		var art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
 		y = _ticket_row(y, art, KitchenShift.TOPPINGS[id], int(recipe["toppings"][id]))
@@ -413,7 +412,7 @@ func _update_ticket() -> void:
 		bottle.atlas = BOTTLES[id]
 		bottle.region = BOTTLE_CONTENT[id]
 		y = _ticket_row(y, bottle, KitchenShift.SPICES[id], int(recipe["spice"][id]))
-	var broth_art := _art(FOOD, Vector2i(2, 2), 362) if recipe["broth"] == "Pisah" else _art(FOOD, noodle_cell, 362)
+	var broth_art: Texture2D = _art(FOOD, Vector2i(2, 2), 362) if recipe["broth"] == "Pisah" else rebus.bowl_art(recipe["kind"], true)
 	_ticket_row(y, broth_art, "Kuah " + str(recipe["broth"]).to_lower())
 
 func _build_counter() -> void:
@@ -469,8 +468,11 @@ static func bowl_summary(bowl: Dictionary) -> String:
 func _build_prep() -> void:
 	var has_bowl := not shift.assigned.is_empty()
 	var serving := shift.station == KitchenShift.SAJIKAN
-	if not has_bowl:
-		show_notice("Ambil mangkuk berisi mi dari Rebus dulu.")
+	var can_choose := not serving and shift.active_order >= 0 and not shift.stock.is_empty()
+	if can_choose:
+		_scene_button("Ganti mangkuk" if has_bowl else "Pilih mangkuk", Rect2(850, 608, 354, SCENE_BUTTON_H), PAPER, _show_bowls)
+	elif not has_bowl:
+		show_notice("Catat pesanan di Pesan dulu." if shift.active_order < 0 else "Ambil mangkuk berisi mi dari Rebus dulu.")
 	if serving:
 		for index in 2:
 			var mode: String = ["Jadi satu", "Pisah"][index]
@@ -511,6 +513,31 @@ func _build_prep() -> void:
 			var count: Label = rebus.add_label(badge, "×%d" % doses, Rect2(Vector2.ZERO, badge.size), 18, PAPER, HORIZONTAL_ALIGNMENT_CENTER)
 			count.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		index += 1
+
+func _show_bowls() -> void:
+	var hint := "Pilih mi dari loyang." if shift.assigned.is_empty() else "Mangkuk lama dan isinya kembali ke loyang."
+	var card := _open_card("Pilih mangkuk", hint)
+	for slot in RebusShift.TRAY_CAPACITY:
+		var bowl := shift.bowl_at(slot)
+		var box := Rect2(24 + (slot % 2) * 275, 132 + floori(slot / 2.0) * 70, 266, 62)
+		var label := "%d · Kosong" % (slot + 1)
+		if not bowl.is_empty():
+			label = "%d · Mi %s
+%s" % [slot + 1, bowl["kind"], shift.status(bowl["ratio"])]
+		var button := _flat_button(card, label, box, PAPER if bowl.is_empty() else GREEN, _choose_bowl.bind(slot), INK if bowl.is_empty() else PAPER)
+		button.disabled = bowl.is_empty()
+		button.add_theme_font_size_override("font_size", 17)
+		if not bowl.is_empty():
+			_add_sprite(button, rebus.bowl_art(bowl["kind"]), Rect2(6, 6, 50, 50))
+	_flat_button(card, "Batal", Rect2(213, 271, 164, 44), CART.ACCENT, _close_card)
+
+func _choose_bowl(slot: int) -> void:
+	if shift.choose_bowl(slot):
+		_stop_motion()
+		_close_card()
+		rebus.selected_bowl = -1
+		save()
+		refresh()
 
 func _ingredient_source(id: String, label: String, box: Rect2, art: Texture2D, drag_art: Texture2D, enabled: bool) -> void:
 	var button: Button = rebus.add_button(stage_ui, "", box, Color.TRANSPARENT, Callable(self, "apply_item").bind(id))
@@ -723,7 +750,7 @@ func _draw() -> void:
 			draw_oval(Vector2(PAN_START + index * PAN_STEP, _shelf_foot() - 1), Vector2(80, 6), Color("#542d1270"))
 		for bottle in BOTTLE_BOXES:
 			draw_oval(Vector2(bottle.get_center().x + 3, bottle.end.y - 4), Vector2(bottle.size.x * 0.48, 6), Color("#542d1266"))
-		draw_texture_rect(BOARD, CART.contained(BOARD, CART.prop_box(0.32, 0.725, 0.48, 0.38)), false)
+		draw_texture_rect(BOARD, CART.contained(BOARD, CART.prop_box(0.32, 0.746, 0.48, 0.38)), false)
 	else:
 		_draw_service()
 	if shift.station != KitchenShift.PESAN:
@@ -757,18 +784,18 @@ func _draw_prep() -> void:
 	var art_box := SERVING_BOWL if serving else BOWL
 	var offset := art_box.position - BOWL.position
 	var bowl := shift.assigned
-	var cell := Vector2i(3, 0)
-	if not bowl.is_empty():
-		cell = Vector2i(0 if bowl["kind"] == "Keriting" else 1, 1)
-	# Contact shadow right under the bowl's foot, so it sits on the board or counter.
-	var foot := art_box.position.y + float(BOWL_FOOT[cell]) * art_box.size.y
-	draw_oval(Vector2(art_box.get_center().x + 4, foot - 5), Vector2(92, 13), Color("#46251266"))
-	draw_texture_rect_region(FOOD, art_box, Rect2(Vector2(cell) * 362.0, Vector2(362, 362)))
+	var foot := art_box.position.y + art_box.size.y * (0.94 if bowl.is_empty() else 0.90)
+	draw_oval(Vector2(art_box.get_center().x, foot - 6), Vector2(77, 10), Color("#46251266"))
 	if bowl.is_empty():
+		draw_texture_rect_region(FOOD, art_box, Rect2(1086, 0, 362, 362))
 		return
 	var pouring := serving and motion == Motion.BROTH and motion_progress < 1.0
-	if serving and bowl["broth"] == "Jadi satu" and (not pouring or motion_progress > 0.36):
-		_draw_broth_surface(offset)
+	var mixed: bool = serving and bowl["broth"] == "Jadi satu"
+	var fill_amount := smoothstep(0.36, 0.74, motion_progress) if pouring else 1.0
+	if not mixed or fill_amount < 1.0:
+		draw_texture_rect(rebus.bowl_art(bowl["kind"]), art_box, false)
+	if mixed:
+		draw_texture_rect(rebus.bowl_art(bowl["kind"], true), art_box, false, Color(1, 1, 1, fill_amount))
 	if not active_drag.is_empty():
 		draw_oval(BOWL_DROP.get_center(), Vector2(105, 39), Color(1.0, 0.90, 0.48, 0.24))
 	for i in bowl["toppings"].size():
@@ -789,14 +816,14 @@ func _draw_prep() -> void:
 		if SPICE_COLORS.has(doses[index]):
 			_draw_seasoning(doses[index], index, BOWL_DROP.get_center() + offset, progress)
 	if serving and bowl["broth"] == "Pisah":
-		draw_oval(Vector2(898, 470 + float(BOWL_FOOT[Vector2i(2, 2)]) * 170 - 4), Vector2(50, 8), Color("#46251266"))
+		draw_oval(Vector2(898, 470 + SIDE_BOWL_FOOT * 170 - 4), Vector2(50, 8), Color("#46251266"))
 		draw_texture_rect_region(FOOD, Rect2(811, 470, 170, 170), Rect2(724, 724, 362, 362))
 
 		if pouring and motion_progress < 0.6:
 			var fill := smoothstep(0.36, 0.6, motion_progress)
 			draw_oval(Vector2(896, 543), Vector2(49, 25), Color(0.96, 0.88, 0.8, 1.0 - fill))
 	if pouring:
-		_draw_ladle(Vector2(898, 540) if bowl["broth"] == "Pisah" else Vector2(627, 518))
+		_draw_ladle(Vector2(898, 540) if bowl["broth"] == "Pisah" else Vector2(627, 500))
 
 func _draw_ladle(target: Vector2) -> void:
 	var t := motion_progress
@@ -862,22 +889,6 @@ func _draw_seasoning(id: String, index: int, center: Vector2, progress: float) -
 	var height := 36.0 * region.size.y / region.size.x
 	draw_set_transform(tip, -1.88 + (1.0 - opacity) * 0.35)
 	draw_texture_rect_region(BOTTLES[id], Rect2(-18, -3, 36, height), region, Color(1, 1, 1, opacity))
-	draw_set_transform(Vector2.ZERO)
-
-func _draw_broth_surface(offset: Vector2) -> void:
-	var scale_to_bowl := Vector2(0.93, 1.15)
-	var legacy_origin := Vector2(285, 333)
-	draw_set_transform(BOWL.position - legacy_origin * scale_to_bowl + offset, 0.0, scale_to_bowl)
-	# A shallow crescent inside the rim leaves the upper noodles and toppings visible.
-	var broth := PackedVector2Array([
-		Vector2(320, 442), Vector2(338, 458), Vector2(371, 465), Vector2(410, 470),
-		Vector2(453, 471), Vector2(496, 466), Vector2(534, 454), Vector2(560, 440),
-		Vector2(554, 457), Vector2(531, 474), Vector2(494, 485), Vector2(447, 491),
-		Vector2(400, 487), Vector2(358, 478), Vector2(333, 463),
-	])
-	draw_colored_polygon(broth, Color("#d78c30b9"))
-	draw_polyline(PackedVector2Array([Vector2(341, 462), Vector2(369, 472), Vector2(403, 477)]), Color("#fff2b9d9"), 2.0, true)
-	draw_polyline(PackedVector2Array([Vector2(487, 477), Vector2(522, 468), Vector2(544, 455)]), Color("#fff2b9bc"), 2.0, true)
 	draw_set_transform(Vector2.ZERO)
 
 func _art(texture: Texture2D, cell: Vector2i, cell_size: int) -> AtlasTexture:
