@@ -24,7 +24,7 @@ const PAD_LINE := 46.0
 ## The dock under the cart: dark slate with a cream enamel trim along the top edge.
 const DOCK := Color("#23272b")
 
-## Each station has its own bright enamel colour, taken from what happens there:
+## Each station has its own bright paint colour, taken from what happens there:
 ## sunny turmeric for the order, tomato for the pot, lime leaf for the toppings,
 ## and sky blue for serving. Dark ink stays readable on all four.
 const STATION_COLORS := [Color("#ffc83d"), Color("#ff7650"), Color("#7fd34e"), Color("#52b8ff")]
@@ -55,40 +55,6 @@ static func enamel(primary := false, radius := 999, pressed := false) -> StyleBo
 	box.set_border_width_all(4)
 	box.border_width_bottom = 4 if pressed else 7
 	box.set_corner_radius_all(radius)
-	box.anti_aliasing = true
-	return box
-
-## A station plate: bright enamel with a dark rim and a solid lip in a deeper shade
-## of its colour below it. The open one gets a cream rim and a taller lip.
-static func station_plate(color: Color, open := false) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = color
-	box.border_color = ENAMEL if open else INK
-	box.set_border_width_all(4 if open else 3)
-	box.set_corner_radius_all(14)
-	box.shadow_color = color.darkened(0.45)
-	box.shadow_size = 0
-	box.shadow_offset = Vector2(0, 9 if open else 5)
-	box.anti_aliasing = true
-	return box
-
-## The thin painted line just inside the rim of an enamel tray.
-static func pinstripe(color: Color = ENAMEL) -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.draw_center = false
-	box.border_color = Color(color, 0.75)
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(9)
-	box.anti_aliasing = true
-	return box
-
-## A cream medallion with a dark rim, the badge an icon sits in.
-static func medallion() -> StyleBoxFlat:
-	var box := StyleBoxFlat.new()
-	box.bg_color = ENAMEL
-	box.border_color = INK
-	box.set_border_width_all(2)
-	box.set_corner_radius_all(999)
 	box.anti_aliasing = true
 	return box
 
