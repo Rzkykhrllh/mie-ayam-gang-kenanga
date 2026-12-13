@@ -90,7 +90,6 @@ var clock: Label
 var cash: Label
 var order_tabs: Array[Button] = []
 var nav: Array[Button] = []
-var nav_names: Array[Label] = []
 var notice_box: Panel
 var notice_label: Label
 var ticket_ui: Panel
@@ -146,7 +145,8 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(hud)
 	# The dock blocks input so scene controls framed out of view cannot be tapped.
-	_panel(hud, dock_rect, STYLE.flat(STYLE.WOOD_DARK)).mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel(hud, dock_rect, STYLE.flat(STYLE.DOCK)).mouse_filter = Control.MOUSE_FILTER_STOP
+	_panel(hud, Rect2(dock_rect.position, Vector2(dock_rect.size.x, 3)), STYLE.flat(STYLE.ENAMEL))
 	_build_dock()
 	_make_ticket()
 	_build_overlay()
@@ -202,26 +202,26 @@ func _cash_tin(parent: Control, at: Vector2) -> void:
 	_panel(parent, Rect2(at, Vector2(30, 24)), body)
 	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
-# The stations are enamel plates on the dark wood under the cart, in cooking order.
-# Paper is kept for orders, so the dock never reads as a list of tickets.
-# The open station is filled cobalt and lifted, so it stands out without its colour too.
+# The stations are enamel plates on the dark dock, in cooking order, each in its own
+# colour. Paper is kept for orders, so the dock never reads as a list of tickets.
+# The open station gets a cream rim and is lifted, so it stands out without colour too.
 func _build_dock() -> void:
 	var gap := 16.0
 	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
-	var height := 52.0
+	var height := 50.0
 	for index in KitchenShift.STATIONS.size():
-		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5, width, height)
+		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 + 2.0, width, height)
 		var plate := Button.new()
 		plate.position = box.position
 		plate.size = box.size
 		plate.custom_minimum_size = box.size
 		plate.toggle_mode = true
 		plate.focus_mode = Control.FOCUS_NONE
-		STYLE.enamel_button(plate)
-		var open := STYLE.enamel(true, 999, true)
-		open.expand_margin_top = 5
+		var color: Color = STYLE.STATION_COLORS[index]
+		plate.add_theme_stylebox_override("normal", STYLE.station_plate(color))
+		plate.add_theme_stylebox_override("hover", STYLE.station_plate(color.lightened(0.1)))
 		for state in ["pressed", "hover_pressed"]:
-			plate.add_theme_stylebox_override(state, open)
+			plate.add_theme_stylebox_override(state, STYLE.station_plate(color, true))
 		plate.pressed.connect(Callable(self, "go_to").bind(index))
 		hud.add_child(plate)
 		# Icon and name sit together in the middle of the plate. The bottom rim is thicker,
@@ -245,11 +245,11 @@ func _build_dock() -> void:
 		title.text = KitchenShift.STATIONS[index]
 		title.add_theme_font_override("font", STYLE.heavy())
 		title.add_theme_font_size_override("font_size", 20)
+		title.add_theme_color_override("font_color", STYLE.ENAMEL)
 		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		row.add_child(title)
 		nav.append(plate)
-		nav_names.append(title)
 
 # What waits at a station, in a few handwritten words. `urgent` asks the player to come.
 func station_status(index: int) -> Dictionary:
@@ -383,7 +383,6 @@ func refresh() -> void:
 		rebus.sync()
 	for index in nav.size():
 		nav[index].set_pressed_no_signal(index == shift.station)
-		nav_names[index].add_theme_color_override("font_color", STYLE.ENAMEL if index == shift.station else STYLE.COBALT_DARK)
 	_update_nav_status()
 	for child in stage_ui.get_children():
 		stage_ui.remove_child(child)

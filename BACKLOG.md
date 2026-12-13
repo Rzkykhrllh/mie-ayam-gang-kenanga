@@ -37,7 +37,7 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 | K-01c | PR waktu rebus ke `gadot-main` | XS | Selesai | Rzkykhrllh | K-01b |
 | **K-02** | **Tombol stasiun di bawah** | | | | |
 | K-02a | Kertas di baris bawah jadi tombol enamel | S | Review | Rzkykhrllh | K-00a |
-| K-02b | Pembeda warna per stasiun | XS | Belum diambil | — | K-02a |
+| K-02b | Pembeda warna per stasiun | XS | Review | Rzkykhrllh | K-02a |
 | K-02c | Tampilan tombol stasiun aktif | XS | Review | Rzkykhrllh | K-02a |
 | **K-03** | **Notifikasi** | | | | |
 | K-03a | Sumber kejadian: mi siap, mi kelewat, pelanggan datang | S | Belum diambil | — | K-00a |
@@ -169,10 +169,10 @@ Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px
 
 ### K-02b · Pembeda warna per stasiun
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-02a
+- **Ukuran:** XS · **Status:** Review · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-02a
 
-- [ ] Setiap stasiun punya warna pinggiran atau isi yang berbeda, dan tetap cocok dengan palet `ui_style.gd`.
-- [ ] Teks tetap terbaca di atas warna itu (kontras cukup).
+- [x] Setiap stasiun punya warna pinggiran atau isi yang berbeda, dan tetap cocok dengan palet `ui_style.gd`.
+- [x] Teks tetap terbaca di atas warna itu (kontras cukup).
 
 ### K-02c · Tampilan tombol stasiun aktif
 
