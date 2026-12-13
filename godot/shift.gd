@@ -3,10 +3,18 @@ extends RefCounted
 
 const SLOT_COUNT := 4
 const TRAY_CAPACITY := 4
-const COOK_SECONDS := 11.0
+# Doneness scale shared by the bar, the status labels and the score: 0 is raw,
+# READY_AT..OVER_AT is the green zone and RUINED_AT is where the cooking score hits 0.
 const READY_AT := 0.83
 const OVER_AT := 1.23
+const RUINED_AT := 2.03
 const KINDS := ["Keriting", "Kecil"]
+# Seconds in the water for each noodle: ready to lift, last moment still perfect, cooking score 0.
+# Thin noodles cook faster than curly ones.
+const COOK_TIMES := {
+	"Keriting": {"ready": 12.0, "over": 20.0, "ruined": 32.0},
+	"Kecil": {"ready": 8.0, "over": 14.0, "ruined": 24.0},
+}
 const SAVE_VERSION := 1
 
 var elapsed := 0.0
@@ -24,10 +32,27 @@ func start(index: int, kind: String) -> bool:
 	pots[index] = {"kind": kind, "at": elapsed}
 	return true
 
+func seconds_in(index: int) -> float:
+	if pots[index].is_empty():
+		return 0.0
+	return maxf(0.0, elapsed - float(pots[index]["at"]))
+
 func ratio(index: int) -> float:
 	if pots[index].is_empty():
 		return 0.0
-	return (elapsed - float(pots[index]["at"])) / COOK_SECONDS
+	return doneness(pots[index]["kind"], seconds_in(index))
+
+# Maps seconds in the water onto the doneness scale with each noodle's own timings.
+static func doneness(kind: String, seconds: float) -> float:
+	var times: Dictionary = COOK_TIMES.get(kind, COOK_TIMES["Keriting"])
+	var ready := float(times["ready"])
+	var over := float(times["over"])
+	var ruined := float(times["ruined"])
+	if seconds <= ready:
+		return READY_AT * seconds / ready
+	if seconds <= over:
+		return lerpf(READY_AT, OVER_AT, (seconds - ready) / (over - ready))
+	return OVER_AT + (RUINED_AT - OVER_AT) * (seconds - over) / (ruined - over)
 
 func lift(index: int, target_slot := -1, lift_ratio := -1.0) -> Dictionary:
 	if index < 0 or index >= SLOT_COUNT or pots[index].is_empty():

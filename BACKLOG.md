@@ -8,7 +8,7 @@ Daftar pekerjaan prioritas untuk build Godot di `godot/`. Pekerjaan dikelompokka
 
 1. Pilih tugas dengan status **Belum diambil** yang semua tugas di **Bergantung pada**-nya sudah **Selesai**.
 2. Tulis nama kamu di tabel ringkasan dan di tugasnya, lalu ubah status jadi **Dikerjakan**. Commit perubahan ini bersama pekerjaanmu.
-3. Buat branch dari `godot-prototype`. Satu tugas kecil = satu PR. Base PR selalu `godot-prototype`.
+3. Buat branch dari `gadot-main` (dulu bernama `godot-prototype`). Satu tugas kecil = satu PR. Base PR selalu `gadot-main`.
 4. Centang acceptance criteria yang sudah terpenuhi. Tugas selesai kalau semua kotak tercentang dan PR sudah di-merge.
 5. Merge PR dengan **Create a merge commit**, bukan squash. Squash memutus riwayat dan membuat branch turunan bentrok (kasus #2 dan #4).
 
@@ -29,12 +29,12 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 | ID | Tugas | Ukuran | Status | Diambil oleh | Bergantung pada |
 | --- | --- | --- | --- | --- | --- |
 | **K-00** | **Persiapan** | | | | |
-| K-00a | Merge PR #6 ke `godot-prototype` | XS | Selesai | Rzkykhrllh | — |
+| K-00a | Merge PR #6 ke `gadot-main` | XS | Selesai | Rzkykhrllh | — |
 | K-00b | Perbaiki `capture_stations.gd` yang macet | S | Belum diambil | — | K-00a |
 | **K-01** | **Waktu rebus per jenis mi** | | | | |
-| K-01a | Waktu dan bar rebus per jenis mi | M | Selesai (belum PR) | Rzkykhrllh | — |
-| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Dikerjakan | Rzkykhrllh | K-00a |
-| K-01c | PR waktu rebus ke `godot-prototype` | XS | Belum diambil | Rzkykhrllh | K-01b |
+| K-01a | Waktu dan bar rebus per jenis mi | M | Review | Rzkykhrllh | — |
+| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Review | Rzkykhrllh | K-00a |
+| K-01c | PR waktu rebus ke `gadot-main` | XS | Review | Rzkykhrllh | K-01b |
 | **K-02** | **Tombol stasiun di bawah** | | | | |
 | K-02a | Kertas di baris bawah jadi tombol enamel | S | Belum diambil | — | K-00a |
 | K-02b | Pembeda warna per stasiun | XS | Belum diambil | — | K-02a |
@@ -73,15 +73,15 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 
 ## K-00 · Persiapan
 
-### K-00a · Merge PR #6 ke `godot-prototype`
+### K-00a · Merge PR #6 ke `gadot-main`
 
 - **Ukuran:** XS · **Status:** Selesai (`0e39989`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
 
-PR #4 (gaya Bon & seng) di-merge ke `fix/shift-feedback`, bukan ke `godot-prototype`. PR #6 membawanya ke `godot-prototype`. Konfliknya sudah dibereskan lewat merge commit `802abde`. Hampir semua tugas lain mengubah `kitchen.gd` dan `rebus.gd`, jadi PR ini harus masuk dulu.
+PR #4 (gaya Bon & seng) di-merge ke `fix/shift-feedback`, bukan ke `gadot-main`. PR #6 membawanya ke `gadot-main`. Konfliknya sudah dibereskan lewat merge commit `802abde`. Hampir semua tugas lain mengubah `kitchen.gd` dan `rebus.gd`, jadi PR ini harus masuk dulu.
 
 - [x] PR #6 di-merge dengan **Create a merge commit**.
-- [x] `godot-prototype` berisi `godot/ui_style.gd` dan font di `godot/assets/fonts`.
-- [x] `kenanga.py test` lulus di `godot-prototype`.
+- [x] `gadot-main` berisi `godot/ui_style.gd` dan font di `godot/assets/fonts`.
+- [x] `kenanga.py test` lulus di `gadot-main`.
 
 ### K-00b · Perbaiki `capture_stations.gd` yang macet
 
@@ -109,7 +109,7 @@ PR #4 (gaya Bon & seng) di-merge ke `fix/shift-feedback`, bukan ke `godot-protot
 
 ### K-01a · Waktu dan bar rebus per jenis mi
 
-- **Ukuran:** M · **Status:** Selesai di `improve/kenanga-polish`, belum PR · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
+- **Ukuran:** M · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
 - **File:** `godot/shift.gd`, `godot/kitchen_shift.gd`, `godot/rebus.gd`, `godot/tests/rebus_smoke.gd`
 
 - [x] `RebusShift.COOK_TIMES` menyimpan waktu siap, pas, dan habis untuk tiap jenis mi.
@@ -129,21 +129,21 @@ $K advance 6;  $K ui    # Saringan 1: Siap, Saringan 2: Kelewat
 
 ### K-01b · Kapsul Rebus memakai `ui_style.gd`
 
-- **Ukuran:** S · **Status:** Dikerjakan · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
+- **Ukuran:** S · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
 - **File:** `godot/rebus.gd`
 
 Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px, ekor penunjuk saringan, bar cekung, tab kobalt). Warnanya masih didefinisikan sendiri di `rebus.gd`. Setelah #6 masuk, sudah ada gaya bersama di `ui_style.gd`.
 
-- [ ] Branch di-rebase ke `godot-prototype` setelah K-00a.
-- [ ] Kapsul dan bar memakai warna dan material dari `ui_style.gd`. Tidak ada konstanta enamel ganda di `rebus.gd`.
-- [ ] Spacing grid 8 px, ekor penunjuk, dan bar cekung tetap ada.
+- [x] Branch di-rebase ke `gadot-main` setelah K-00a.
+- [x] Kapsul dan bar memakai warna dan material dari `ui_style.gd`. Tidak ada konstanta enamel ganda di `rebus.gd`.
+- [x] Spacing grid 8 px, ekor penunjuk, dan bar cekung tetap ada.
 
-### K-01c · PR waktu rebus ke `godot-prototype`
+### K-01c · PR waktu rebus ke `gadot-main`
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
+- **Ukuran:** XS · **Status:** Review (PR #8) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
 
-- [ ] PR berisi K-01a dan K-01b, dengan screenshot Rebus sebelum dan sesudah.
-- [ ] PR di-merge ke `godot-prototype`.
+- [x] PR berisi K-01a dan K-01b, dengan screenshot Rebus sebelum dan sesudah.
+- [ ] PR di-merge ke `gadot-main`.
 
 ---
 

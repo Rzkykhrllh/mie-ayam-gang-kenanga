@@ -134,7 +134,7 @@ func serve() -> Dictionary:
 	var wanted_spice: Dictionary = recipe["spice"]
 	var boil_time := float(assigned["ratio"])
 	var deviation := absf(boil_time - clampf(boil_time, READY_AT, OVER_AT))
-	var cook_score := clampf(1.0 - deviation / 0.8, 0.0, 1.0)
+	var cook_score := clampf(1.0 - deviation / (RUINED_AT - OVER_AT), 0.0, 1.0)
 	if assigned["kind"] != recipe["kind"]:
 		cook_score *= 0.6
 	var order := tickets[active_order]

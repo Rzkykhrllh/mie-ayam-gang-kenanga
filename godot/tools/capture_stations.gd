@@ -53,7 +53,7 @@ func _run() -> void:
 	game.shift.start(1, "Kecil")
 	game.shift.pots[1]["at"] = game.shift.elapsed - 10.5
 	game.shift.start(2, "Keriting")
-	game.shift.pots[2]["at"] = game.shift.elapsed - 16.0
+	game.shift.pots[2]["at"] = game.shift.elapsed - 24.0
 	game.go_to(KitchenShift.REBUS)
 	game.rebus.sync()
 	await _shot("04-rebus")
