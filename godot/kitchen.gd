@@ -90,6 +90,7 @@ var clock: Label
 var cash: Label
 var order_tabs: Array[Button] = []
 var nav: Array[Button] = []
+var nav_rest_y: Array[float] = []
 var notice_box: Panel
 var notice_label: Label
 var ticket_ui: Panel
@@ -202,15 +203,18 @@ func _cash_tin(parent: Control, at: Vector2) -> void:
 	_panel(parent, Rect2(at, Vector2(30, 24)), body)
 	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
-# The stations are enamel plates on the dark dock, in cooking order, each in its own
-# colour. Paper is kept for orders, so the dock never reads as a list of tickets.
+# The stations are bright enamel plates on the dark dock, in cooking order, each in its
+# own colour, with a painted line inside the rim and the station icon in a cream badge.
+# Paper is kept for orders, so the dock never reads as a list of tickets.
 # The open station gets a cream rim and is lifted, so it stands out without colour too.
+const NAV_LIFT := 4.0
+
 func _build_dock() -> void:
 	var gap := 16.0
 	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
-	var height := 50.0
+	var height := 48.0
 	for index in KitchenShift.STATIONS.size():
-		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 + 2.0, width, height)
+		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 - 1.0, width, height)
 		var plate := Button.new()
 		plate.position = box.position
 		plate.size = box.size
@@ -219,37 +223,45 @@ func _build_dock() -> void:
 		plate.focus_mode = Control.FOCUS_NONE
 		var color: Color = STYLE.STATION_COLORS[index]
 		plate.add_theme_stylebox_override("normal", STYLE.station_plate(color))
-		plate.add_theme_stylebox_override("hover", STYLE.station_plate(color.lightened(0.1)))
+		plate.add_theme_stylebox_override("hover", STYLE.station_plate(color.lightened(0.15)))
 		for state in ["pressed", "hover_pressed"]:
 			plate.add_theme_stylebox_override(state, STYLE.station_plate(color, true))
 		plate.pressed.connect(Callable(self, "go_to").bind(index))
 		hud.add_child(plate)
-		# Icon and name sit together in the middle of the plate. The bottom rim is thicker,
-		# so the row is nudged up to look centred on the face of the plate.
-		var row := HBoxContainer.new()
-		row.alignment = BoxContainer.ALIGNMENT_CENTER
-		row.add_theme_constant_override("separation", 10)
-		row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.position = Vector2(0, -2)
-		row.size = box.size
-		plate.add_child(row)
+		var stripe := Panel.new()
+		stripe.add_theme_stylebox_override("panel", STYLE.pinstripe())
+		stripe.position = Vector2(6, 6)
+		stripe.size = box.size - Vector2(12, 12)
+		stripe.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(stripe)
+		# The badge overlaps the left end of the plate; the name is centred on the rest.
+		var badge := Panel.new()
+		badge.add_theme_stylebox_override("panel", STYLE.medallion())
+		badge.size = Vector2(52, 52)
+		badge.position = Vector2(-8, (height - 52.0) * 0.5)
+		badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(badge)
 		var icon := TextureRect.new()
 		icon.texture = _art(ICONS, STATION_ICONS[index], 512)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.custom_minimum_size = Vector2(34, 34)
-		icon.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		icon.position = Vector2(8, 8)
+		icon.size = Vector2(36, 36)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(icon)
+		badge.add_child(icon)
 		var title := Label.new()
 		title.text = KitchenShift.STATIONS[index]
 		title.add_theme_font_override("font", STYLE.heavy())
-		title.add_theme_font_size_override("font_size", 20)
-		title.add_theme_color_override("font_color", STYLE.ENAMEL)
-		title.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		title.add_theme_font_size_override("font_size", 22)
+		title.add_theme_color_override("font_color", STYLE.INK)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.position = Vector2(44, 0)
+		title.size = Vector2(width - 52, height)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		row.add_child(title)
+		plate.add_child(title)
 		nav.append(plate)
+		nav_rest_y.append(box.position.y)
 
 # What waits at a station, in a few handwritten words. `urgent` asks the player to come.
 func station_status(index: int) -> Dictionary:
@@ -383,6 +395,7 @@ func refresh() -> void:
 		rebus.sync()
 	for index in nav.size():
 		nav[index].set_pressed_no_signal(index == shift.station)
+		nav[index].position.y = nav_rest_y[index] - (NAV_LIFT if index == shift.station else 0.0)
 	_update_nav_status()
 	for child in stage_ui.get_children():
 		stage_ui.remove_child(child)
