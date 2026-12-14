@@ -189,18 +189,18 @@ func _build_overlay() -> void:
 	overlay_ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud.add_child(overlay_ui)
 	# The cash chip tucks under the round clock plate, so it is added first.
-	var cash_box := _panel(overlay_ui, Rect2(60, 21, 97, 46), STYLE.enamel(false, 14))
-	_cash_tin(cash_box, Vector2(8, 10))
-	cash = rebus.add_label(cash_box, "", Rect2(38, 1, 55, 42), 14, STYLE.INK)
-	var clock_box := _panel(overlay_ui, Rect2(EDGE, 16, 55, 55), STYLE.enamel(false, 999))
-	clock = rebus.add_label(clock_box, "", Rect2(0, 0, 55, 50), 16, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
-	var reset := _flat_button(overlay_ui, "Ulangi", Rect2(165, 21, 78, 46), PAPER, _confirm_reset)
+	var cash_box := _panel(overlay_ui, Rect2(EDGE + 56, EDGE + 12, 170, 50), STYLE.enamel(false, 14))
+	_cash_tin(cash_box, Vector2(26, 11))
+	cash = rebus.add_label(cash_box, "", Rect2(62, 2, 104, 42), 20, STYLE.INK)
+	var clock_box := _panel(overlay_ui, Rect2(EDGE, EDGE - 2, 74, 74), STYLE.enamel(false, 999))
+	clock = rebus.add_label(clock_box, "", Rect2(0, 0, 74, 70), 19, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
+	var reset := _flat_button(overlay_ui, "Ulangi", Rect2(EDGE + 238, EDGE + 12, 100, 50), PAPER, _confirm_reset)
 	reset.add_theme_font_size_override("font_size", 18)
 	var note := STYLE.pad(10)
 	note.border_color = STYLE.COBALT
 	note.set_border_width_all(2)
-	notice_box = _panel(overlay_ui, Rect2(255, 19, 209, 52), note)
-	notice_label = rebus.add_label(notice_box, "", Rect2(8, 1, 193, 48), 17, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	notice_box = _panel(overlay_ui, Rect2(EDGE, 94, 338, 44), note)
+	notice_label = rebus.add_label(notice_box, "", Rect2(10, 1, 318, 42), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	notice_label.add_theme_font_override("font", STYLE.hand())
 	notice_box.hide()
 
