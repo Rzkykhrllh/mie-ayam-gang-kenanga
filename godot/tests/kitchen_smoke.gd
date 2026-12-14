@@ -87,8 +87,8 @@ func _run() -> void:
 	game.take_order(2)
 	expect(game.shift.assigned.is_empty(), "Dimas gets his own empty ticket")
 	game.go_to(KitchenShift.ISIAN)
-	game.switch_ticket(1)
-	expect(game.shift.assigned["toppings"].size() == 2, "Switching back restores Mbak Sari's bowl")
+	await check_note_board()
+	expect(game.shift.assigned["toppings"].size() == 2, "Swapping the note restores Mbak Sari's bowl")
 	game.apply_item("kecap")
 	game.apply_item("cuka")
 	game.go_to(KitchenShift.SAJIKAN)
@@ -123,6 +123,55 @@ func _run() -> void:
 		for issue in failures:
 			push_error(issue)
 	quit(failures.size())
+
+func check_note_board() -> void:
+	var sari: Button = game.ticket_notes[1]
+	var dimas: Button = game.ticket_notes[2]
+	var initial: Vector2 = sari.position
+	await drag_note(sari, Vector2(450, 310))
+	expect(sari.position.is_equal_approx(initial) and game.shift.active_order == 2, "A cancelled drag leaves the note and active order alone")
+	await drag_note(sari, game.ticket_board.get_rect().get_center() + Vector2(75, 8))
+	var moved: Vector2 = sari.position
+	expect(not moved.is_equal_approx(initial), "A note can be arranged freely on the board")
+	game.go_to(KitchenShift.REBUS)
+	game.go_to(KitchenShift.ISIAN)
+	expect(sari.position.is_equal_approx(moved), "The board layout stays put across stations")
+	game.backgrounded = true # The bridge freezes the clock without disabling input.
+	await drag_note(sari, game.ticket_column.get_rect().get_center(), true)
+	game.backgrounded = false
+	expect(sari.motion_scale < 1.0 and dimas.motion_scale > 1.0, "Both notes animate from their previous size after a swap")
+	expect(not game.ticket_drop_outline.visible, "The drop outline hides when a note lands")
+	expect(game.shift.active_order == 1 and sari.size.x == 198.0 and dimas.size.x < sari.size.x, "Dropping a note on the right enlarges that same note")
+	expect(dimas.position.is_equal_approx(moved), "The old note returns to the selected note's exact vacated position")
+	var source_slot: Vector2 = game.shift.ticket_position(2)
+	var resumed := KitchenShift.new()
+	expect(resumed.restore(RebusSaveSlot.load_shift(save_path)) and resumed.active_order == 1 and resumed.ticket_position(2).is_equal_approx(source_slot), "Continue restores the right-hand note and the board layout")
+	expect(resumed.ticket_layer(2) == game.shift.ticket_layer(2), "Continue preserves the stacking order")
+	await drag_note(sari, game.ticket_board.get_rect().get_center() - Vector2(135, 0))
+	expect(game.shift.active_order < 0 and game.shift.assigned.is_empty() and sari.size.x < 198.0, "A large note can be placed back on the board")
+	var undocked := KitchenShift.new()
+	expect(undocked.restore(RebusSaveSlot.load_shift(save_path)) and undocked.active_order < 0, "Continue respects an intentionally empty right-hand panel")
+	await create_timer(0.22).timeout
+	var dimas_position: Vector2 = dimas.position
+	await drag_note(sari, dimas.get_rect().get_center())
+	await create_timer(0.22).timeout
+	expect(sari.get_rect().intersects(dimas.get_rect()) and sari.z_index > dimas.z_index, "The moved note can overlap another and stays on top")
+	await drag_note(sari, game.ticket_column.get_rect().get_center())
+	expect(game.shift.active_order == 1, "Dragging from an overlap picks the upper note")
+	await create_timer(0.22).timeout
+	expect(sari.visual_rect().is_equal_approx(sari.get_rect()) and dimas.visual_rect().is_equal_approx(dimas.get_rect()), "Both notes settle at their saved rectangles")
+	expect(dimas.position.distance_to(dimas_position) < 18.0, "The lower note returns near the position it occupied before the overlap")
+
+func drag_note(note: Button, target: Vector2, check_target := false) -> void:
+	var source: Vector2 = note.visual_rect().get_center()
+	move_mouse(source)
+	click_mouse(source, true)
+	move_mouse(target, target - source, true)
+	await process_frame
+	if check_target:
+		expect(game.ticket_drop_outline.visible and note.lift > 0.0, "A held note lifts and highlights the exact drop area")
+	click_mouse(target, false)
+	await process_frame
 
 func drag_to_bowl(tooltip: String) -> void:
 	var source: Button

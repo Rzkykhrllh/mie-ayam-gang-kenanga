@@ -47,13 +47,13 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 | K-03e | Ketuk pemberitahuan untuk pindah stasiun | XS | Belum diambil | — | K-03d |
 | K-03f | Titik pemutar suara per kejadian | XS | Belum diambil | — | K-03a |
 | **K-04** | **Tiket gantung** | | | | |
-| K-04a | Putuskan posisi rel tiket | XS | Belum diambil | — | K-00a |
-| K-04b | Rel tiket tampil di semua stasiun | S | Belum diambil | — | K-04a |
-| K-04c | Isi tiket kecil dan tanda tiket aktif | S | Belum diambil | — | K-04b |
-| K-04d | Drag tiket kecil ke panel kanan | M | Belum diambil | — | K-04b |
-| K-04e | Rel penuh (lebih dari 6 tiket) | S | Belum diambil | — | K-04b |
-| K-04f | Rapikan kaki panel tiket | XS | Belum diambil | — | K-04d |
-| K-04g | Save dan Lanjut untuk rel tiket | S | Belum diambil | — | K-04d |
+| K-04a | Putuskan posisi rel tiket | XS | Review | Codex | K-00a |
+| K-04b | Rel tiket tampil di semua stasiun | S | Review | Codex | K-04a |
+| K-04c | Isi tiket kecil dan tanda tiket aktif | S | Review | Codex | K-04b |
+| K-04d | Tukar nota papan dan kanan dengan drag | M | Review | Codex | K-04b |
+| K-04e | Tata nota bebas saat papan penuh | S | Review | Codex | K-04b |
+| K-04f | Rapikan kaki panel tiket | XS | Review | Codex | K-04d |
+| K-04g | Save dan Lanjut untuk rel tiket | S | Review | Codex | K-04d |
 | **K-05** | **Alur waktu pelanggan** | | Nanti | | K-03 |
 | **K-06** | **Sistem skor** | | Nanti | | K-05 |
 | **K-07** | **Rapikan aset** | | | | |
@@ -260,67 +260,78 @@ $K advance 30; $K shot   # pemberitahuan pelanggan datang
 
 **Referensi.** Rel tiket di game Papa's. Tiket yang sudah dicatat tergantung kecil di rel atas. Pemain menyeret satu tiket ke panel kanan untuk melihatnya lengkap.
 
-**Tujuan.** Semua pesanan yang sedang berjalan terlihat sebagai tiket kecil di rel atas, di setiap stasiun. Pemain memilih pesanan dengan menyeret tiketnya ke panel kanan.
+**Tujuan.** Pemain menata sendiri nota pesanan di papan kayu atas dan menyeret satu nota ke kanan untuk dibaca dalam ukuran lebih besar. Papan dan nota kanan tampil di semua stasiun.
 
-**File:** `godot/kitchen.gd` (`_make_ticket`, `_update_ticket`, `_build_hanging_tickets`, `_cycle_ticket`, `switch_ticket`, `_toggle_ticket`)
+**File:** `godot/kitchen.gd`, `godot/ticket_note.gd`, `godot/kitchen_shift.gd`.
 
 ### K-04a · Putuskan posisi rel tiket
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-00a
+- **Ukuran:** XS · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-00a
 
-Tugas keputusan, tanpa kode game. Kiri atas sudah berisi jam, kas, Ulangi, dan chip notifikasi.
+- [x] Arah visual dan cara menukar nota sudah dicatat.
+- [x] Cek ukuran akhir papan, area masak, dan ruang notifikasi pada build 1280×720 dan 1600×720.
 
-- [ ] Ada sketsa atau screenshot hasil edit yang menunjukkan posisi rel tiket, pemberitahuan (K-03d), dan HUD di 1280×720 dan 1600×720.
-- [ ] Keputusannya ditulis di bawah tugas ini: posisi rel, posisi pemberitahuan, dan apakah tiket aktif tetap di rel atau keluar dari rel.
+**Keputusan desain**
+
+Papan nota menempel pada kayu di bagian atas gerobak dan posisinya tetap saat pemain pindah stasiun. Jam, kas, Ulangi, dan notifikasi punya area sendiri supaya tidak tertutup nota yang diseret. Setiap pesanan punya satu nota. Di papan ukurannya kecil. Di kanan nota yang sama tampil lebih besar. Keduanya memakai kertas bergaris, tepi bawah robek, dan selotip di atas.
+
+Pemain bebas menggeser tiap nota di dalam papan. Nota bisa saling menutupi sesuai susunan pemain. Papan selalu satu bidang tanpa scroll atau halaman. Nota yang sedang dipindah tampil di lapisan depan.
+
+Seret nota dari papan ke kanan untuk memperbesarnya. Jika sudah ada nota di kanan, nota lama kembali ke posisi yang baru dikosongkan oleh nota pilihan. Posisi dan lapisan nota lainnya tetap. Pemain juga bisa menyeret nota besar langsung kembali ke titik pilihannya di papan.
+
+[Mockup pertukaran nota di stasiun Rebus](docs/ui/nota-tukar-tempat.png). Referensi awal untuk HUD dan kolom kanan tersedia di [1280×720](docs/ui/rel-tiket-1280x720.png) dan [1600×720](docs/ui/rel-tiket-1600x720.png).
 
 ### K-04b · Rel tiket tampil di semua stasiun
 
-- **Ukuran:** S · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04a
+- **Ukuran:** S · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04a
 
-- [ ] Rel tiket tampil di keempat stasiun, di posisi yang sama.
-- [ ] Setiap pesanan yang sudah dicatat dan belum disajikan punya satu tiket kecil di rel. Tiket yang sudah disajikan hilang.
-- [ ] Mengetuk tiket kecil menjadikannya tiket aktif (`switch_ticket`).
-- [ ] Rel tidak menutupi area masak di stasiun mana pun (lihat `FOCUS` di `kitchen.gd`).
+- [x] Rel tiket tampil di keempat stasiun, di posisi yang sama.
+- [x] Setiap pesanan yang sudah dicatat dan belum disajikan punya satu nota. Nota muncul di papan atau di kanan sesuai posisinya. Nota yang sudah disajikan hilang.
+- [x] Rel tidak menutupi area masak di stasiun mana pun (lihat `FOCUS` di `kitchen.gd`).
 
 ### K-04c · Isi tiket kecil dan tanda tiket aktif
 
-- **Ukuran:** S · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04b
+- **Ukuran:** S · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04b
 
-- [ ] Tiket kecil berisi minimal nama pelanggan dan ikon jenis mi.
-- [ ] Tiket aktif ditandai sesuai keputusan K-04a.
+- [x] Nota kecil dan besar menampilkan pesanan yang sama, termasuk nomor, nama pelanggan, jenis mi, isian, bumbu, dan kuah.
+- [x] Kedua ukuran memakai kertas bergaris, tepi sobek, dan selotip. Nota besar di kanan menunjukkan pesanan yang sedang dipakai.
 
-### K-04d · Drag tiket kecil ke panel kanan
+### K-04d · Tukar nota papan dan kanan dengan drag
 
-- **Ukuran:** M · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04b
+- **Ukuran:** M · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04b
 
-- [ ] Menyeret tiket kecil dari rel ke panel kanan menjadikannya tiket aktif.
-- [ ] Selama diseret, panel kanan menunjukkan bahwa tiket bisa dijatuhkan di sana.
-- [ ] Drag yang batal (dilepas di luar panel) mengembalikan tiket ke rel tanpa perubahan.
-- [ ] Mangkuk yang sedang diisi ikut berganti ke mangkuk milik tiket yang dipilih.
-- [ ] Panel tetap bisa dikecilkan dan dibuka.
-- [ ] `kitchen_smoke.gd` mengecek drag ke panel dan drag yang batal.
+- [x] Menyeret nota ke kanan memperbesarnya dan menjadikannya tiket aktif. Nota yang sebelumnya di kanan kembali tepat ke posisi asal nota yang diseret. Nota lain tidak berpindah.
+- [x] Selama diseret, panel kanan menunjukkan bahwa nota bisa dijatuhkan di sana.
+- [x] Nota besar bisa diseret kembali ke posisi pilihan pemain di papan.
+- [x] Melepas nota di luar papan dan panel mengembalikannya ke posisi asal.
+- [x] Mangkuk yang sedang diisi ikut berganti ke mangkuk milik tiket yang dipilih.
+- [x] Panel tetap bisa dikecilkan dan dibuka.
+- [x] `kitchen_smoke.gd` mengecek pertukaran nota, drag balik ke papan, dan drag yang batal.
+- [x] Saat nota diseret, kertas terangkat dan area tujuan terlihat. Setelah dilepas, kedua nota bergerak ke tempatnya.
 
-### K-04e · Rel penuh (lebih dari 6 tiket)
+### K-04e · Tata nota bebas saat papan penuh
 
-- **Ukuran:** S · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04b
+- **Ukuran:** S · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04b
 
-- [ ] Rel muat minimal 6 tiket tanpa saling tumpuk di 1280×720.
-- [ ] Kalau lebih dari muatan rel, ada cara melihat sisanya (misalnya tiket menumpuk sebagian, atau ada tanda "+2").
-- [ ] Bisa dicek dengan `kenanga.py eval` untuk mencatat banyak pesanan sekaligus.
+- [x] Pemain bisa memindahkan nota ke posisi mana pun di dalam papan. Posisi lepas disimpan, termasuk saat nota saling menutupi.
+- [x] Menggeser nota teratas bisa menyingkap nota di bawahnya. Nota lain tidak bergeser otomatis.
+- [x] Cek minimal 10 pesanan terbuka di satu papan tanpa scroll atau halaman dengan data uji.
 
 ### K-04f · Rapikan kaki panel tiket
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04d
+- **Ukuran:** XS · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04d
 
-- [ ] Tombol "‹ nama · nama ›" di kaki panel dihapus, atau dipertahankan dengan alasan yang ditulis di PR.
+- [x] Tombol "‹ nama · nama ›" di kaki panel dihapus, atau dipertahankan dengan alasan yang ditulis di PR.
 
 ### K-04g · Save dan Lanjut untuk rel tiket
 
-- **Ukuran:** S · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-04d
+- **Ukuran:** S · **Status:** Review · **Diambil oleh:** Codex · **Bergantung pada:** K-04d
 
-- [ ] Setelah save lalu Lanjut, urutan tiket di rel dan tiket aktif kembali seperti sebelumnya.
-- [ ] Save dari versi sebelum rel tetap bisa dibuka.
-- [ ] `kitchen_smoke.gd` mengecek kedua hal di atas.
+- [x] Setelah save lalu Lanjut, posisi nota, urutan lapisan, dan nota yang diperbesar kembali seperti sebelumnya.
+- [x] Save dari versi sebelum rel tetap bisa dibuka.
+- [x] `kitchen_smoke.gd` mengecek kedua hal di atas.
+
+Verifikasi lokal di Godot 4.7.2. Tiga skrip `kenanga.py test` lulus. Keempat stasiun dicek di 1280×720 dan 1600×720, termasuk panel terbuka dan dikecilkan. Tes geometri memakai sepuluh pesanan contoh untuk papan penuh.
 
 ---
 

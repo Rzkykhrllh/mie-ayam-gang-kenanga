@@ -5,6 +5,7 @@ const CART := preload("res://cart_view.gd")
 const STYLE := preload("res://ui_style.gd")
 const STATION_SIGN := preload("res://station_sign.gd")
 const DOCK_BACKDROP := preload("res://dock_backdrop.gd")
+const TICKET_NOTE := preload("res://ticket_note.gd")
 const LADLE := preload("res://assets/gerobak/sendok-kuah.png")
 const BOARD := preload("res://assets/gerobak/talenan.webp")
 const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
@@ -57,8 +58,6 @@ const DOCK_H := 72.0
 const EDGE := 14.0
 const TICKET_COLUMN := 222.0
 const TICKET_TAB := Vector2(206, 52)
-# First rule line under the ticket title; every row then takes one line of the pad.
-const TICKET_ROWS_Y := 58.0
 const SCENE_BUTTON_H := 60.0
 # Scene-space rows (top, bottom) each station keeps in view: Pesan, Rebus, Isian, Sajikan.
 const FOCUS := [Vector2(146, 656), Vector2(300, 772), Vector2(322, 786), Vector2(146, 656)]
@@ -95,15 +94,18 @@ var nav: Array[Button] = []
 var nav_rest_y: Array[float] = []
 var notice_box: Panel
 var notice_label: Label
-var ticket_ui: Panel
 var ticket_empty: Label
-var ticket_title: Label
 var ticket_toggle: Button
 var ticket_tab: Button
 var ticket_column: Panel
-var ticket_rows: Control
-var ticket_prev: Button
-var ticket_next: Button
+var ticket_board: Panel
+var ticket_header: Panel
+var ticket_drop_outline: Panel
+var ticket_notes: Dictionary = {}
+var dragged_note: TICKET_NOTE
+var note_press := Vector2.ZERO
+var note_grab := Vector2.ZERO
+var moving_note := false
 var ticket_open := true
 var overlay_ui: Control
 var view_size := Vector2(1280, 720)
@@ -168,7 +170,8 @@ func _ready() -> void:
 # Frames the station's focus rows inside the space left by the ticket. Wide phones zoom
 # in until the focus rows fill the height; short frames centre the scene vertically.
 func _frame_station() -> void:
-	scene_area = Rect2(0, 0, view_size.x - (TICKET_COLUMN if ticket_open else 0.0), dock_rect.position.y)
+	var scene_top := 0.0 if _open_tickets().is_empty() else ticket_board.get_rect().end.y
+	scene_area = Rect2(0, scene_top, view_size.x - (TICKET_COLUMN if ticket_open else 0.0), dock_rect.position.y - scene_top)
 	var focus: Vector2 = FOCUS[shift.station]
 	var service := shift.station in [KitchenShift.PESAN, KitchenShift.SAJIKAN]
 	var scene_height := CART.SERVICE_HEIGHT if service else CART.COOK_HEIGHT
@@ -196,8 +199,8 @@ func _build_overlay() -> void:
 	var note := STYLE.pad(10)
 	note.border_color = STYLE.COBALT
 	note.set_border_width_all(2)
-	notice_box = _panel(overlay_ui, Rect2(EDGE + 352, EDGE + 12, 380, 50), note)
-	notice_label = rebus.add_label(notice_box, "", Rect2(10, 2, 360, 46), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
+	notice_box = _panel(overlay_ui, Rect2(EDGE, 94, 338, 44), note)
+	notice_label = rebus.add_label(notice_box, "", Rect2(10, 1, 318, 42), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_CENTER, true)
 	notice_label.add_theme_font_override("font", STYLE.hand())
 	notice_box.hide()
 
@@ -256,7 +259,7 @@ func station_status(index: int) -> Dictionary:
 	match index:
 		KitchenShift.PESAN:
 			var waiting := 0
-			for order in KitchenShift.RECIPES.size():
+			for order in shift.recipes.size():
 				if shift.can_take(order) and float(shift.tickets[order]["taken"]) < 0.0:
 					waiting += 1
 			return {"text": "%d antre" % waiting, "urgent": true} if waiting > 0 else {"text": "belum ada tamu", "urgent": false}
@@ -327,6 +330,8 @@ func _process(delta: float) -> void:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_PAUSED or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
 		backgrounded = true
+		if is_node_ready():
+			_cancel_note_drag()
 		if is_node_ready() and shift.playing and not is_instance_valid(modal):
 			save()
 	elif what == NOTIFICATION_APPLICATION_RESUMED or what == NOTIFICATION_APPLICATION_FOCUS_IN:
@@ -356,16 +361,33 @@ func go_to(index: int) -> void:
 func take_order(index: int) -> void:
 	if shift.take_order(index):
 		go_to(1)
-		show_notice("Tiket %s masuk." % KitchenShift.RECIPES[index]["name"])
+		show_notice("Tiket %s masuk." % shift.recipes[index]["name"])
 
-func switch_ticket(index: int) -> void:
+func switch_ticket(index: int, release_rect := Rect2()) -> void:
 	if rebus.lift_running or get_viewport().gui_is_dragging():
 		return
-	if shift.activate(index):
+	var vacated_spot := Vector2(-1, -1)
+	var source: TICKET_NOTE = ticket_notes.get(index)
+	var previous: TICKET_NOTE = ticket_notes.get(shift.active_order)
+	var previous_rect := Rect2()
+	if source and previous and source != previous:
+		vacated_spot = _note_board_spot(source.position, previous.paper_size(false))
+		if previous.visible:
+			previous_rect = previous.visual_rect()
+	if shift.dock_ticket(index, vacated_spot):
+		if source:
+			source.finish_motion()
+		if previous and previous != source:
+			previous.finish_motion()
+		ticket_open = true
 		notice_box.hide()
 		_stop_motion()
 		rebus.selected_bowl = -1
 		refresh()
+		if source and release_rect.has_area():
+			source.glide_from(release_rect, true)
+			if previous and previous_rect.has_area():
+				previous.glide_from(previous_rect)
 		save()
 
 func _stop_motion() -> void:
@@ -390,8 +412,6 @@ func refresh() -> void:
 		_build_counter()
 	elif shift.station != KitchenShift.REBUS:
 		_build_prep()
-	if shift.station in [KitchenShift.PESAN, KitchenShift.SAJIKAN]:
-		_build_hanging_tickets()
 	_update_ticket()
 	update_clock()
 	queue_redraw()
@@ -402,7 +422,7 @@ func update_clock() -> void:
 	cash.text = KitchenShift.rupiah(shift.total_tips)
 
 func _arrived() -> int:
-	return KitchenShift.RECIPES.filter(func(recipe: Dictionary) -> bool: return shift.elapsed >= float(recipe["at"])).size()
+	return shift.recipes.filter(func(recipe: Dictionary) -> bool: return shift.elapsed >= float(recipe["at"])).size()
 
 func _panel(parent: Node, box: Rect2, style: StyleBoxFlat) -> Panel:
 	var panel := Panel.new()
@@ -422,128 +442,203 @@ func _flat_button(parent: Node, text: String, box: Rect2, fill: Color, action: C
 
 func _make_ticket() -> void:
 	var column_x := view_size.x - TICKET_COLUMN
+	ticket_header = _panel(hud, Rect2(0, 0, view_size.x, 150), STYLE.flat(STYLE.WOOD))
+	var wood := AtlasTexture.new()
+	wood.atlas = CART.FRAME
+	wood.region = Rect2(CART.FRAME.get_width() * 0.1, CART.FRAME.get_height() * 0.72, CART.FRAME.get_width() * 0.25, CART.FRAME.get_height() * 0.075)
+	wood.filter_clip = true
+	var wood_face := _add_sprite(ticket_header, wood, Rect2(Vector2.ZERO, ticket_header.size))
+	wood_face.stretch_mode = TextureRect.STRETCH_SCALE
+	_panel(ticket_header, Rect2(Vector2.ZERO, ticket_header.size), STYLE.flat(Color("#4f2b1766")))
+	_panel(ticket_header, Rect2(0, ticket_header.size.y - 3, ticket_header.size.x, 3), STYLE.flat(STYLE.WOOD_DARK))
+	ticket_board = _panel(hud, Rect2(476, 8, column_x - 490, 142), STYLE.flat(Color.TRANSPARENT))
 	ticket_column = _panel(hud, Rect2(column_x, 0, TICKET_COLUMN, dock_rect.position.y), STYLE.flat(STYLE.WOOD))
 	ticket_column.mouse_filter = Control.MOUSE_FILTER_STOP
-	# The order pad hangs from a string by a wooden clothespin.
-	_panel(ticket_column, Rect2(0, 18, TICKET_COLUMN, 2), STYLE.flat(STYLE.STRING))
-	ticket_ui = _panel(ticket_column, Rect2(12, 30, TICKET_COLUMN - 24, dock_rect.position.y - 42), STYLE.pad())
-	ticket_ui.name = "TicketDetails"
-	STYLE.pad_rules(ticket_ui, TICKET_ROWS_Y - STYLE.PAD_LINE, 20)
-	_panel(ticket_column, Rect2(TICKET_COLUMN * 0.5 - 11, 4, 22, 40), rebus.make_panel(STYLE.PEG, Color("#9c6b39"), 2, 4))
-	ticket_title = rebus.add_label(ticket_ui, "", Rect2(26, 8, ticket_ui.size.x - 74, 44), 23, STYLE.COBALT_DARK)
-	ticket_title.add_theme_font_override("font", STYLE.hand())
-	ticket_title.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	ticket_toggle = _flat_button(ticket_ui, "–", Rect2(ticket_ui.size.x - 44, 6, 40, 44), PAPER, _toggle_ticket)
+	ticket_empty = rebus.add_label(ticket_column, "Taruh nota di sini", Rect2(16, 72, TICKET_COLUMN - 32, 65), 21, STYLE.PAD, HORIZONTAL_ALIGNMENT_CENTER, true)
+	ticket_empty.add_theme_font_override("font", STYLE.hand())
+	ticket_toggle = _flat_button(ticket_column, "–", Rect2(TICKET_COLUMN - 52, 10, 40, 44), PAPER, _toggle_ticket)
 	ticket_toggle.name = "TicketToggle"
 	ticket_toggle.tooltip_text = "Kecilkan tiket"
-	ticket_rows = Control.new()
-	ticket_rows.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	ticket_ui.add_child(ticket_rows)
-	ticket_empty = rebus.add_label(ticket_ui, "Belum ada tiket. Catat pesanan di Pesan.", Rect2(28, TICKET_ROWS_Y, ticket_ui.size.x - 36, STYLE.PAD_LINE * 3), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_LEFT, true)
-	ticket_empty.add_theme_font_override("font", STYLE.hand())
-	var footer_y := ticket_ui.size.y - 50
-	ticket_prev = _pen_button(ticket_ui, Rect2(24, footer_y, 82, 44), HORIZONTAL_ALIGNMENT_LEFT, Callable(self, "_cycle_ticket").bind(-1))
-	ticket_next = _pen_button(ticket_ui, Rect2(ticket_ui.size.x - 90, footer_y, 82, 44), HORIZONTAL_ALIGNMENT_RIGHT, Callable(self, "_cycle_ticket").bind(1))
 	ticket_tab = _flat_button(hud, "", Rect2(view_size.x - EDGE - TICKET_TAB.x, 0, TICKET_TAB.x, TICKET_TAB.y), PAPER, _toggle_ticket)
 	ticket_tab.name = "TicketTab"
 	ticket_tab.add_theme_font_size_override("font_size", 18)
 	ticket_tab.clip_text = true
-
-# Plain handwriting on the pad that works as a button, like "‹ Dimas".
-func _pen_button(parent: Control, box: Rect2, align: HorizontalAlignment, action: Callable) -> Button:
-	var button: Button = rebus.add_button(parent, "", box, Color.TRANSPARENT, action)
-	button.alignment = align
-	button.clip_text = true
-	button.add_theme_font_override("font", STYLE.hand())
-	button.add_theme_font_size_override("font_size", 19)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, STYLE.COBALT)
-	return button
+	var outline := STYLE.flat(Color("#ffe8aa20"), 4)
+	outline.border_color = Color("#ffe4a4")
+	outline.set_border_width_all(2)
+	ticket_drop_outline = _panel(hud, Rect2(), outline)
+	ticket_drop_outline.z_index = 3200
+	ticket_drop_outline.hide()
 
 func _toggle_ticket() -> void:
 	ticket_open = not ticket_open
 	refresh()
 
-func _cycle_ticket(step: int) -> void:
-	var open: Array[int] = _open_tickets()
-	if open.is_empty():
-		return
-	var current := open.find(shift.active_order)
-	switch_ticket(open[posmod(current + step, open.size())])
-
-# One row per ingredient, Papa's-style: a picture first, then a short name and count.
-# Each row sits on one rule line, written by hand; counts get a red pen ring.
-# A name too long for one line wraps onto a second rule line.
-func _ticket_row(y: float, art: Texture2D, text: String, count := 0, tall := false) -> float:
-	var room := ticket_ui.size.x - 68 - (40.0 if count > 0 else 6.0)
-	var lines := 1 if STYLE.hand().get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, 20).x <= room else 2
-	var height := STYLE.PAD_LINE * lines
-	var icon := 40.0 if tall else 34.0
-	_add_sprite(ticket_rows, art, Rect2(24 + (40.0 - icon) * 0.5, y + (height - icon) * 0.5, icon, icon))
-	var label: Label = rebus.add_label(ticket_rows, text, Rect2(68, y, room, height), 20, STYLE.INK, HORIZONTAL_ALIGNMENT_LEFT, lines > 1)
-	label.add_theme_font_override("font", STYLE.hand())
-	label.add_theme_constant_override("line_spacing", int(STYLE.PAD_LINE) - 30)
-	if count > 0:
-		var ring := _panel(ticket_rows, Rect2(ticket_ui.size.x - 38, y + (height - 30) * 0.5, 30, 30), STYLE.ring())
-		ring.rotation_degrees = -6
-		ring.pivot_offset = ring.size * 0.5
-		var amount: Label = rebus.add_label(ring, str(count), Rect2(Vector2.ZERO, ring.size), 18, STYLE.PEN_RED, HORIZONTAL_ALIGNMENT_CENTER)
-		amount.add_theme_font_override("font", STYLE.hand())
-	return y + height
-
-func _update_ticket() -> void:
-	ticket_column.visible = ticket_open
-	ticket_tab.visible = not ticket_open
-	var recipe := shift.active_recipe()
-	var open: Array[int] = _open_tickets()
-	var number := "#%d " % (shift.active_order + 1) if not recipe.is_empty() else ""
-	ticket_title.text = number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
-	# Shrink the handwriting until the whole name fits beside the fold button.
-	var title_size := 23
-	while title_size > 17 and STYLE.hand().get_string_size(ticket_title.text, HORIZONTAL_ALIGNMENT_LEFT, -1, title_size).x > ticket_title.size.x:
-		title_size -= 1
-	ticket_title.add_theme_font_size_override("font_size", title_size)
-	ticket_tab.text = "▾  " + number + (str(recipe["name"]) if not recipe.is_empty() else "Tiket")
-	# With two tickets both neighbours are the same order, so only "next" is shown.
-	ticket_prev.visible = open.size() > 2
-	ticket_next.visible = open.size() > 1
-	if open.size() > 1:
-		var at := maxi(open.find(shift.active_order), 0)
-		ticket_prev.text = "‹ " + _short_name(open[posmod(at - 1, open.size())])
-		ticket_next.text = _short_name(open[posmod(at + 1, open.size())]) + " ›"
-	for child in ticket_rows.get_children():
-		ticket_rows.remove_child(child)
-		child.queue_free()
-	ticket_empty.visible = recipe.is_empty()
-	if recipe.is_empty():
-		return
-	var y := TICKET_ROWS_Y
-	y = _ticket_row(y, rebus.bowl_art(recipe["kind"]), "Mi " + str(recipe["kind"]).to_lower(), 0, true)
+func _note_rows(recipe: Dictionary) -> Array[Dictionary]:
+	var rows: Array[Dictionary] = [_note_row(rebus.bowl_art(recipe["kind"]), "Mi " + str(recipe["kind"]).to_lower())]
 	for id: String in recipe["toppings"]:
 		var art: Texture2D = CHICKEN if id == "ayam" else _art(FOOD, TOPPING_CELLS[id], 362)
-		y = _ticket_row(y, art, KitchenShift.TOPPINGS[id], int(recipe["toppings"][id]))
+		rows.append(_note_row(art, KitchenShift.TOPPINGS[id], int(recipe["toppings"][id])))
 	for id: String in recipe["spice"]:
 		var bottle := AtlasTexture.new()
 		bottle.atlas = BOTTLES[id]
 		bottle.region = BOTTLE_CONTENT[id]
-		y = _ticket_row(y, bottle, KitchenShift.SPICES[id], int(recipe["spice"][id]))
+		rows.append(_note_row(bottle, KitchenShift.SPICES[id], int(recipe["spice"][id])))
 	var broth_art: Texture2D = _art(FOOD, Vector2i(2, 2), 362) if recipe["broth"] == "Pisah" else rebus.bowl_art(recipe["kind"], true)
-	_ticket_row(y, broth_art, "Kuah " + str(recipe["broth"]).to_lower())
+	rows.append(_note_row(broth_art, "Kuah " + str(recipe["broth"]).to_lower()))
+	return rows
+
+func _note_row(art: Texture2D, text: String, count := 0) -> Dictionary:
+	return {"art": art, "text": text, "count": count}
+
+func _update_ticket() -> void:
+	var recorded := _open_tickets()
+	for index: int in ticket_notes.keys():
+		if not recorded.has(index):
+			var old_note: TICKET_NOTE = ticket_notes[index]
+			if old_note == dragged_note:
+				_cancel_note_drag()
+			hud.remove_child(old_note)
+			old_note.queue_free()
+			ticket_notes.erase(index)
+	for index in recorded:
+		if not ticket_notes.has(index):
+			var recipe: Dictionary = shift.recipes[index]
+			var new_note := TICKET_NOTE.new()
+			new_note.order = index
+			new_note.title = "#%d %s" % [index + 1, recipe["name"]]
+			new_note.rows = _note_rows(recipe)
+			new_note.tooltip_text = "Nota " + str(recipe["name"])
+			new_note.pressed.connect(switch_ticket.bind(index))
+			hud.add_child(new_note)
+			ticket_notes[index] = new_note
+		var note: TICKET_NOTE = ticket_notes[index]
+		if note != dragged_note:
+			_place_note(note)
+	ticket_board.visible = not recorded.is_empty()
+	ticket_header.visible = ticket_board.visible
+	ticket_column.visible = ticket_open
+	ticket_tab.visible = not ticket_open
+	ticket_empty.visible = shift.active_order < 0
+	ticket_empty.text = "Belum ada tiket. Catat pesanan di Pesan." if recorded.is_empty() else "Taruh nota di sini"
+	var active: TICKET_NOTE = ticket_notes.get(shift.active_order)
+	ticket_tab.text = "▾  " + (active.title if active else "Tiket")
+
+func _place_note(note: TICKET_NOTE) -> void:
+	var large: bool = note.order == shift.active_order
+	note.present(large)
+	note.visible = not large or ticket_open
+	if large:
+		note.position = _note_right_position()
+		note.z_index = 3100
+	else:
+		var room := _note_board_room(note.size)
+		note.position = room.position + room.size * shift.ticket_position(note.order)
+		note.z_index = shift.ticket_layer(note.order)
+
+func _note_right_position() -> Vector2:
+	return ticket_column.position + Vector2(12, 65)
+
+func _show_note_target(pointer: Vector2) -> void:
+	var target: Control = ticket_column if ticket_open else ticket_tab
+	var valid := dragged_note.order != shift.active_order and target.get_rect().has_point(pointer)
+	ticket_drop_outline.visible = valid
+	if valid:
+		var box := Rect2(_note_right_position(), dragged_note.paper_size(true)) if ticket_open else ticket_tab.get_rect()
+		ticket_drop_outline.position = box.position - Vector2(3, 3)
+		ticket_drop_outline.size = box.size + Vector2(6, 6)
+
+func _note_board_room(note_size: Vector2) -> Rect2:
+	var board := ticket_board.get_rect().grow(-8)
+	return Rect2(board.position, (board.size - note_size).max(Vector2.ZERO))
+
+func _note_board_spot(point: Vector2, note_size: Vector2) -> Vector2:
+	var room := _note_board_room(note_size)
+	return ((point - room.position) / room.size.max(Vector2.ONE)).clamp(Vector2.ZERO, Vector2.ONE)
+
+func _input(event: InputEvent) -> void:
+	if not is_instance_valid(ticket_board):
+		return
+	if event is InputEventMouseMotion and is_instance_valid(dragged_note):
+		if not moving_note and event.position.distance_to(note_press) >= 6.0:
+			moving_note = true
+			dragged_note.z_index = 3500
+			dragged_note.set_lifted(true)
+		if moving_note:
+			dragged_note.position = event.position - note_grab * dragged_note.size
+			_show_note_target(event.position)
+		get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if event.pressed:
+			_begin_note_drag(event.position)
+		elif is_instance_valid(dragged_note):
+			get_viewport().set_input_as_handled()
+			_end_note_drag(event.position)
+
+func _begin_note_drag(pointer: Vector2) -> void:
+	if is_instance_valid(modal) or reset_dialog.visible or rebus.lift_running or get_viewport().gui_is_dragging():
+		return
+	for note: TICKET_NOTE in ticket_notes.values():
+		if note.visible and note.visual_rect().has_point(pointer) and (dragged_note == null or note.z_index >= dragged_note.z_index):
+			dragged_note = note
+	if dragged_note == null:
+		return
+	note_press = pointer
+	var visible_rect := dragged_note.visual_rect()
+	note_grab = (pointer - visible_rect.position) / visible_rect.size
+	dragged_note.finish_motion()
+	moving_note = false
+	get_viewport().set_input_as_handled()
+
+func _end_note_drag(pointer: Vector2) -> void:
+	var note := dragged_note
+	var moved := moving_note
+	var release_rect := Rect2(pointer - note_grab * note.size, note.size)
+	_cancel_note_drag()
+	if not moved or is_instance_valid(modal):
+		return
+	var right: Control = ticket_column if ticket_open else ticket_tab
+	if note.order != shift.active_order and right.get_rect().has_point(pointer):
+		switch_ticket(note.order, release_rect)
+	elif ticket_board.get_rect().has_point(pointer):
+		if note.order == shift.active_order:
+			shift.undock_ticket()
+			_stop_motion()
+			rebus.selected_bowl = -1
+			notice_box.hide()
+		note.present(false)
+		var origin: Vector2 = pointer - note_grab * note.size
+		shift.place_ticket(note.order, _note_board_spot(origin, note.size))
+		refresh()
+		note.glide_from(release_rect, true)
+		save()
+	else:
+		note.glide_from(release_rect, true)
+
+func _cancel_note_drag() -> void:
+	if not is_instance_valid(dragged_note):
+		return
+	var note := dragged_note
+	dragged_note = null
+	moving_note = false
+	ticket_drop_outline.hide()
+	note.set_lifted(false)
+	_place_note(note)
 
 # Last word of a customer's name, short enough for the pad footer: "Mbak Sari" -> "Sari".
 func _short_name(order: int) -> String:
-	var words := str(KitchenShift.RECIPES[order]["name"]).split(" ")
+	var words := str(shift.recipes[order]["name"]).split(" ")
 	return words[words.size() - 1]
 
 func _build_counter() -> void:
 	focused_customer = -1
-	for index in KitchenShift.RECIPES.size():
+	for index in shift.recipes.size():
 		if shift.can_take(index) and float(shift.tickets[index]["taken"]) < 0.0:
 			focused_customer = index
 			break
 	if focused_customer < 0:
 		return
-	var recipe: Dictionary = KitchenShift.RECIPES[focused_customer]
+	var recipe: Dictionary = shift.recipes[focused_customer]
 	# Speech bubble beside the customer, in scene space, with the action inside it.
 	var bubble := _panel(stage_ui, Rect2(828, 160, 400, 278), rebus.make_panel(STYLE.ENAMEL, STYLE.INK, 3, 24))
 	_bubble_tail(bubble)
@@ -571,28 +666,6 @@ func _open_tickets() -> Array[int]:
 		if float(shift.tickets[index]["taken"]) >= 0.0 and shift.tickets[index]["result"].is_empty():
 			recorded.append(index)
 	return recorded
-
-func _build_hanging_tickets() -> void:
-	var recorded := _open_tickets()
-	for index in recorded.size():
-		var id := recorded[index]
-		var label: String = KitchenShift.RECIPES[id]["name"]
-		var button: Button = rebus.add_button(stage_ui, label, Rect2(124 + index * 136, 204, 130, 56), Color.TRANSPARENT, Callable(self, "switch_ticket").bind(id))
-		_dress_slip(button, id == shift.active_order)
-		button.tooltip_text = "Tiket " + label
-
-# A small order slip on the rail. The open ticket is ringed in cobalt pen.
-func _dress_slip(button: Button, active: bool) -> void:
-	var slip := STYLE.pad(2)
-	if active:
-		slip.border_color = STYLE.COBALT
-		slip.set_border_width_all(3)
-	for state in ["normal", "hover", "pressed", "hover_pressed", "focus"]:
-		button.add_theme_stylebox_override(state, slip)
-	button.add_theme_font_override("font", STYLE.hand())
-	button.add_theme_font_size_override("font_size", 22)
-	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-		button.add_theme_color_override(state, STYLE.COBALT_DARK if active else STYLE.INK)
 
 # Where things rest on the lower shelf's top surface, in scene space.
 func _shelf_foot() -> float:
@@ -623,7 +696,12 @@ func _build_prep() -> void:
 	if can_choose:
 		_scene_button("Ganti mangkuk" if has_bowl else "Pilih mangkuk", Rect2(850, 608, 354, SCENE_BUTTON_H), PAPER, _show_bowls)
 	elif not has_bowl:
-		show_notice("Catat pesanan di Pesan dulu." if shift.active_order < 0 else "Ambil mangkuk berisi mi dari Rebus dulu.")
+		if shift.active_order >= 0:
+			show_notice("Ambil mangkuk berisi mi dari Rebus dulu.")
+		elif _open_tickets().is_empty():
+			show_notice("Catat pesanan di Pesan dulu.")
+		else:
+			show_notice("Seret nota ke kanan dulu.")
 	if serving:
 		for index in 2:
 			var mode: String = ["Jadi satu", "Pisah"][index]
@@ -815,7 +893,7 @@ func _show_summary() -> void:
 		return
 	shift.playing = false
 	save()
-	var card := _open_card("Warung Tutup", "%d / %d pesanan tersaji" % [shift.served_count(), KitchenShift.RECIPES.size()])
+	var card := _open_card("Warung Tutup", "%d / %d pesanan tersaji" % [shift.served_count(), shift.recipes.size()])
 	rebus.add_label(card, "Total tip " + KitchenShift.rupiah(shift.total_tips), Rect2(15, 155, 560, 69), 30, STYLE.COBALT_DARK, HORIZONTAL_ALIGNMENT_CENTER)
 	rebus.add_button(card, "Main Lagi", Rect2(188, 251, 216, 49), GREEN, _start_new, PAPER)
 
@@ -839,10 +917,11 @@ func _load_save(saved: Dictionary) -> void:
 		_show_summary()
 
 func _open_card(title: String, subtitle: String) -> Panel:
+	_cancel_note_drag()
 	notice_box.hide()
 	modal = Control.new()
 	modal.size = view_size
-	modal.z_index = 10
+	modal.z_index = 4000
 	modal.theme = rebus.theme
 	hud.add_child(modal)
 	var shade := ColorRect.new()
@@ -929,19 +1008,6 @@ func _draw_service() -> void:
 	if customer >= 0:
 		draw_oval(Vector2(640, 481), Vector2(96, 8), Color("#46251255"))
 		draw_texture_rect_region(PEOPLE, Rect2(472, 149, 336, 336), Rect2(customer * 724, 0, 724, 724))
-	var recorded := _open_tickets()
-	if recorded.is_empty():
-		return
-	# The ticket rail is fixed to the window frame on the left, with a bracket.
-	var rail_end := 118.0 + recorded.size() * 136.0
-	draw_rect(Rect2(86, 190, 14, 22), Color("#5a3416"))
-	draw_rect(Rect2(86, 198, rail_end - 86, 6), Color("#75471e"))
-	draw_rect(Rect2(86, 198, rail_end - 86, 2), Color("#a8703a"))
-	draw_circle(Vector2(rail_end, 201), 5, Color("#5a3416"))
-	for index in recorded.size():
-		var peg := 183.0 + index * 136.0
-		draw_rect(Rect2(peg, 194, 12, 14), Color("#a59b82"))
-		draw_rect(Rect2(peg + 3, 204, 6, 6), Color("#6b6a62"))
 
 func _draw_prep() -> void:
 	var serving := shift.station == KitchenShift.SAJIKAN
@@ -1076,7 +1142,7 @@ func _art(texture: Texture2D, cell: Vector2i, cell_size: int) -> AtlasTexture:
 	sprite.filter_clip = true
 	return sprite
 
-func _add_sprite(parent: Control, art: Texture2D, box: Rect2) -> void:
+func _add_sprite(parent: Control, art: Texture2D, box: Rect2) -> TextureRect:
 	var sprite := TextureRect.new()
 	sprite.texture = art
 	sprite.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -1085,6 +1151,7 @@ func _add_sprite(parent: Control, art: Texture2D, box: Rect2) -> void:
 	sprite.position = box.position
 	sprite.size = box.size
 	parent.add_child(sprite)
+	return sprite
 
 func draw_oval(center: Vector2, radii: Vector2, color: Color) -> void:
 	draw_set_transform(center, 0, Vector2(1, radii.y / radii.x))
