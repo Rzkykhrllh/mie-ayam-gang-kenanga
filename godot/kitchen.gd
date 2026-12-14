@@ -4,6 +4,7 @@ const REBUS := preload("res://rebus.tscn")
 const CART := preload("res://cart_view.gd")
 const STYLE := preload("res://ui_style.gd")
 const STATION_SIGN := preload("res://station_sign.gd")
+const DOCK_BACKDROP := preload("res://dock_backdrop.gd")
 const LADLE := preload("res://assets/gerobak/sendok-kuah.png")
 const BOARD := preload("res://assets/gerobak/talenan.webp")
 const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
@@ -147,8 +148,10 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(hud)
 	# The dock blocks input so scene controls framed out of view cannot be tapped.
-	_panel(hud, dock_rect, STYLE.flat(STYLE.DOCK)).mouse_filter = Control.MOUSE_FILTER_STOP
-	_panel(hud, Rect2(dock_rect.position, Vector2(dock_rect.size.x, 3)), STYLE.flat(STYLE.ENAMEL))
+	var dock_panel: Panel = DOCK_BACKDROP.new()
+	dock_panel.position = dock_rect.position
+	dock_panel.size = dock_rect.size
+	hud.add_child(dock_panel)
 	_build_dock()
 	_make_ticket()
 	_build_overlay()
@@ -204,18 +207,20 @@ func _cash_tin(parent: Control, at: Vector2) -> void:
 	_panel(parent, Rect2(at, Vector2(30, 24)), body)
 	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
-# The stations are small painted wooden signs on the dark dock, in cooking order, each
-# in its own colour (station_sign.gd). Paper is kept for orders, so the dock never reads
-# as a list of tickets. The open station has a cream frame and is lifted, so it stands
-# out without its colour too.
+# The stations are die-cut stickers on the dark dock panel, in cooking order, each in
+# its own bright colour (station_sign.gd, dock_backdrop.gd). Paper is kept for orders,
+# so the dock never reads as a list of tickets. The open station is bigger, lifted and
+# outlined in yellow, so it stands out without its colour too.
 const NAV_LIFT := 4.0
 
 func _build_dock() -> void:
-	var gap := 16.0
-	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
+	# Stickers keep a sticker size and gather in the middle on wide screens.
+	var gap := 22.0
+	var width := minf((view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0, 250.0)
 	var height := 48.0
+	var left := (view_size.x - width * 4.0 - gap * 3.0) * 0.5
 	for index in KitchenShift.STATIONS.size():
-		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 - 2.0, width, height)
+		var box := Rect2(left + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 - 2.0, width, height)
 		var plate: Button = STATION_SIGN.new(STYLE.STATION_COLORS[index], index)
 		plate.position = box.position
 		plate.size = box.size
@@ -226,19 +231,19 @@ func _build_dock() -> void:
 		icon.texture = _art(ICONS, STATION_ICONS[index], 512)
 		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		icon.position = Vector2(20, 4)
-		icon.size = Vector2(40, 40)
+		icon.position = Vector2(10, 3)
+		icon.size = Vector2(42, 42)
 		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		plate.add_child(icon)
 		var title := Label.new()
 		title.text = KitchenShift.STATIONS[index]
-		title.add_theme_font_override("font", STYLE.hand())
-		title.add_theme_font_size_override("font_size", 26)
+		title.add_theme_font_override("font", STYLE.heavy())
+		title.add_theme_font_size_override("font_size", 22)
 		title.add_theme_color_override("font_color", STYLE.INK)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		title.position = Vector2(56, 1)
-		title.size = Vector2(width - 76, height)
+		title.position = Vector2(50, 0)
+		title.size = Vector2(width - 62, height)
 		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		plate.add_child(title)
 		nav.append(plate)
