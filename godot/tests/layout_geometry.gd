@@ -57,7 +57,7 @@ func _check(size: Vector2i) -> void:
 	for stage in KitchenShift.STATIONS.size():
 		game.go_to(stage)
 		if stage == KitchenShift.REBUS:
-			game.shift.activate(0)
+			game.switch_ticket(0)
 			game.rebus.picked_pot = 3
 			game.rebus.sync()
 		await process_frame
@@ -70,17 +70,48 @@ func _check(size: Vector2i) -> void:
 					game.ticket_tab.pressed.emit()
 				await process_frame
 			var view := label + (" (tiket kecil)" if folded else "")
-			if game.scene_rect.size.x < game.scene_area.size.x * 0.88:
-				failures.append(view + ": scene should use most of its width")
+			var focus: Vector2 = game.FOCUS[stage]
+			var available_width: float = minf(game.scene_area.size.x, game.scene_area.size.y * 1280.0 / (focus.y - focus.x))
+			if game.scene_rect.size.x < available_width - 1.0:
+				failures.append(view + ": scene should fill the space allowed by the framed rows")
+			if game.ticket_board.get_rect().intersects(game.scene_rect.grow(-1)):
+				failures.append(view + ": the note board must not cover the cooking scene")
+			for note: Button in game.ticket_notes.values():
+				if note != game.ticket_notes.get(game.shift.active_order) and not game.ticket_board.get_rect().encloses(note.get_rect()):
+					failures.append(view + ": a small note left the board")
 			if not folded and game.ticket_column.get_global_rect().intersects(game.scene_rect.grow(-1)):
 				failures.append(view + ": the open ticket must not cover the scene")
 			_check_controls(view, stage, screen)
 		game.ticket_tab.pressed.emit()
 		await process_frame
 		if stage == KitchenShift.REBUS:
-			game.shift.activate(1)
+			game.switch_ticket(1)
+	_check_full_board(size)
 	game.queue_free()
 	await process_frame
+
+func _check_full_board(size: Vector2i) -> void:
+	var menu: Array[Dictionary] = []
+	for index in 10:
+		var recipe := KitchenShift.RECIPES[index % KitchenShift.RECIPES.size()].duplicate(true)
+		recipe["name"] = "Pelanggan %d" % (index + 1)
+		menu.append(recipe)
+	game.shift = KitchenShift.new(menu)
+	game.rebus.shift = game.shift
+	game.shift.elapsed = 65.0
+	for order in menu.size():
+		game.shift.take_order(order)
+	game.go_to(KitchenShift.REBUS)
+	if game.ticket_notes.size() != 10:
+		failures.append("%s: the board should keep every open ticket" % size)
+	var cards: Dictionary = game.ticket_notes
+	for index: int in cards:
+		if index != game.shift.active_order and not game.ticket_board.get_rect().encloses(cards[index].get_rect()):
+			failures.append("%s: ticket %d overflows the board" % [size, index + 1])
+	game.shift.place_ticket(6, game.shift.ticket_position(0))
+	game.refresh()
+	if not cards[0].get_rect().intersects(cards[6].get_rect()):
+		failures.append("%s: freely placed tickets should be allowed to overlap" % size)
 
 func _check_controls(label: String, stage: int, screen: Rect2) -> void:
 	var scene_controls: Array[Control] = []
