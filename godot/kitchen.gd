@@ -3,6 +3,8 @@ extends Node2D
 const REBUS := preload("res://rebus.tscn")
 const CART := preload("res://cart_view.gd")
 const STYLE := preload("res://ui_style.gd")
+const STATION_SIGN := preload("res://station_sign.gd")
+const DOCK_BACKDROP := preload("res://dock_backdrop.gd")
 const LADLE := preload("res://assets/gerobak/sendok-kuah.png")
 const BOARD := preload("res://assets/gerobak/talenan.webp")
 const CHICKEN := preload("res://assets/gerobak/ayam-dadu.webp")
@@ -90,7 +92,7 @@ var clock: Label
 var cash: Label
 var order_tabs: Array[Button] = []
 var nav: Array[Button] = []
-var nav_status: Array[Label] = []
+var nav_rest_y: Array[float] = []
 var notice_box: Panel
 var notice_label: Label
 var ticket_ui: Panel
@@ -146,7 +148,10 @@ func _ready() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ui_layer.add_child(hud)
 	# The dock blocks input so scene controls framed out of view cannot be tapped.
-	_panel(hud, dock_rect, STYLE.flat(STYLE.WOOD_DARK)).mouse_filter = Control.MOUSE_FILTER_STOP
+	var dock_panel: Panel = DOCK_BACKDROP.new()
+	dock_panel.position = dock_rect.position
+	dock_panel.size = dock_rect.size
+	hud.add_child(dock_panel)
 	_build_dock()
 	_make_ticket()
 	_build_overlay()
@@ -202,39 +207,47 @@ func _cash_tin(parent: Control, at: Vector2) -> void:
 	_panel(parent, Rect2(at, Vector2(30, 24)), body)
 	_panel(parent, Rect2(at + Vector2(9, 5), Vector2(12, 3)), STYLE.flat(Color("#3c444c"), 2))
 
-# The stations are order slips pinned on a string, in cooking order. Each slip names its
-# station and, in handwriting, what waits there, so the player knows when to move.
+# The stations are die-cut stickers on the dark dock panel, in cooking order, each in
+# its own bright colour (station_sign.gd, dock_backdrop.gd). Paper is kept for orders,
+# so the dock never reads as a list of tickets. The open station is bigger, lifted and
+# outlined in yellow, so it stands out without its colour too.
+const NAV_LIFT := 4.0
+
 func _build_dock() -> void:
+	# Stickers keep a sticker size and gather in the middle on wide screens.
 	var gap := 22.0
-	var width := (view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0
-	_panel(hud, Rect2(0, dock_rect.position.y + 4, view_size.x, 2), STYLE.flat(STYLE.STRING))
+	var width := minf((view_size.x - EDGE * 2.0 - gap * 3.0) / 4.0, 250.0)
+	var height := 48.0
+	var left := (view_size.x - width * 4.0 - gap * 3.0) * 0.5
 	for index in KitchenShift.STATIONS.size():
-		var box := Rect2(EDGE + index * (width + gap), dock_rect.position.y + 12, width, DOCK_H - 18)
-		var slip: Button = rebus.add_button(hud, "", box, Color.TRANSPARENT, Callable(self, "go_to").bind(index))
-		slip.toggle_mode = true
-		slip.tooltip_text = KitchenShift.STATIONS[index]
-		var paper := STYLE.pad(2)
-		var current := STYLE.pad(2)
-		current.border_color = STYLE.COBALT
-		current.set_border_width_all(4)
-		current.expand_margin_top = 6
-		for state in ["normal", "hover", "focus"]:
-			slip.add_theme_stylebox_override(state, paper)
-		for state in ["pressed", "hover_pressed"]:
-			slip.add_theme_stylebox_override(state, current)
-		STYLE.pad_rules(slip, 26, 10)
-		var ring := _panel(slip, Rect2(18, (box.size.y - 28) * 0.5, 28, 28), STYLE.ring(STYLE.COBALT))
-		var number: Label = rebus.add_label(ring, str(index + 1), Rect2(Vector2.ZERO, ring.size), 17, STYLE.COBALT, HORIZONTAL_ALIGNMENT_CENTER)
-		number.add_theme_font_override("font", STYLE.hand())
-		_add_sprite(slip, _art(ICONS, STATION_ICONS[index], 512), Rect2(54, (box.size.y - 36) * 0.5, 36, 36))
-		rebus.add_label(slip, KitchenShift.STATIONS[index], Rect2(98, -2, width - 104, 30), 18, STYLE.INK)
-		var status: Label = rebus.add_label(slip, "", Rect2(98, 28, width - 104, 24), 16, STYLE.INK)
-		status.add_theme_font_override("font", STYLE.hand())
-		status.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		# The clothespin that holds the slip on the string.
-		_panel(hud, Rect2(box.get_center().x - 6, dock_rect.position.y, 12, 20), rebus.make_panel(STYLE.PEG, Color("#9c6b39"), 1, 3))
-		nav.append(slip)
-		nav_status.append(status)
+		var box := Rect2(left + index * (width + gap), dock_rect.position.y + (DOCK_H - height) * 0.5 - 2.0, width, height)
+		var plate: Button = STATION_SIGN.new(STYLE.STATION_COLORS[index], index)
+		plate.position = box.position
+		plate.size = box.size
+		plate.custom_minimum_size = box.size
+		plate.pressed.connect(Callable(self, "go_to").bind(index))
+		hud.add_child(plate)
+		var icon := TextureRect.new()
+		icon.texture = _art(ICONS, STATION_ICONS[index], 512)
+		icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		icon.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		icon.position = Vector2(10, 3)
+		icon.size = Vector2(42, 42)
+		icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(icon)
+		var title := Label.new()
+		title.text = KitchenShift.STATIONS[index]
+		title.add_theme_font_override("font", STYLE.heavy())
+		title.add_theme_font_size_override("font_size", 22)
+		title.add_theme_color_override("font_color", STYLE.INK)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		title.position = Vector2(50, 0)
+		title.size = Vector2(width - 62, height)
+		title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		plate.add_child(title)
+		nav.append(plate)
+		nav_rest_y.append(box.position.y)
 
 # What waits at a station, in a few handwritten words. `urgent` asks the player to come.
 func station_status(index: int) -> Dictionary:
@@ -275,11 +288,10 @@ func station_status(index: int) -> Dictionary:
 				return {"text": "belum ada mangkuk", "urgent": false}
 			return {"text": "untuk " + _short_name(shift.active_order), "urgent": false}
 
+# Until the dock has badges, what waits at a station is shown when hovering its plate.
 func _update_nav_status() -> void:
-	for index in nav_status.size():
-		var status := station_status(index)
-		nav_status[index].text = status["text"]
-		nav_status[index].add_theme_color_override("font_color", STYLE.PEN_RED if status["urgent"] else Color("#6b5b4b"))
+	for index in nav.size():
+		nav[index].tooltip_text = "%s: %s" % [KitchenShift.STATIONS[index], station_status(index)["text"]]
 
 # A big tappable button that lives in the scene, next to the thing it acts on.
 func _scene_button(text: String, box: Rect2, fill: Color, action: Callable, ink := INK) -> Button:
@@ -369,6 +381,7 @@ func refresh() -> void:
 		rebus.sync()
 	for index in nav.size():
 		nav[index].set_pressed_no_signal(index == shift.station)
+		nav[index].position.y = nav_rest_y[index] - (NAV_LIFT if index == shift.station else 0.0)
 	_update_nav_status()
 	for child in stage_ui.get_children():
 		stage_ui.remove_child(child)

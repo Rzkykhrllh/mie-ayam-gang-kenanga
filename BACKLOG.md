@@ -32,13 +32,13 @@ Lihat `AGENTS.md` untuk cara menjalankan dan mengendalikan game lewat `kenanga.p
 | K-00a | Merge PR #6 ke `gadot-main` | XS | Selesai | Rzkykhrllh | — |
 | K-00b | Perbaiki `capture_stations.gd` yang macet | S | Belum diambil | — | K-00a |
 | **K-01** | **Waktu rebus per jenis mi** | | | | |
-| K-01a | Waktu dan bar rebus per jenis mi | M | Review | Rzkykhrllh | — |
-| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Review | Rzkykhrllh | K-00a |
-| K-01c | PR waktu rebus ke `gadot-main` | XS | Review | Rzkykhrllh | K-01b |
+| K-01a | Waktu dan bar rebus per jenis mi | M | Selesai | Rzkykhrllh | — |
+| K-01b | Kapsul Rebus memakai `ui_style.gd` | S | Selesai | Rzkykhrllh | K-00a |
+| K-01c | PR waktu rebus ke `gadot-main` | XS | Selesai | Rzkykhrllh | K-01b |
 | **K-02** | **Tombol stasiun di bawah** | | | | |
-| K-02a | Kertas di baris bawah jadi tombol enamel | S | Belum diambil | — | K-00a |
-| K-02b | Pembeda warna per stasiun | XS | Belum diambil | — | K-02a |
-| K-02c | Tampilan tombol stasiun aktif | XS | Belum diambil | — | K-02a |
+| K-02a | Kertas di baris bawah jadi tombol enamel | S | Review | Rzkykhrllh | K-00a |
+| K-02b | Pembeda warna per stasiun | XS | Review | Rzkykhrllh | K-02a |
+| K-02c | Tampilan tombol stasiun aktif | XS | Review | Rzkykhrllh | K-02a |
 | **K-03** | **Notifikasi** | | | | |
 | K-03a | Sumber kejadian: mi siap, mi kelewat, pelanggan datang | S | Belum diambil | — | K-00a |
 | K-03b | Badge di tombol Rebus | S | Belum diambil | — | K-02a, K-03a |
@@ -109,7 +109,7 @@ PR #4 (gaya Bon & seng) di-merge ke `fix/shift-feedback`, bukan ke `gadot-main`.
 
 ### K-01a · Waktu dan bar rebus per jenis mi
 
-- **Ukuran:** M · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
+- **Ukuran:** M · **Status:** Selesai (PR #8) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** —
 - **File:** `godot/shift.gd`, `godot/kitchen_shift.gd`, `godot/rebus.gd`, `godot/tests/rebus_smoke.gd`
 
 - [x] `RebusShift.COOK_TIMES` menyimpan waktu siap, pas, dan habis untuk tiap jenis mi.
@@ -129,7 +129,7 @@ $K advance 6;  $K ui    # Saringan 1: Siap, Saringan 2: Kelewat
 
 ### K-01b · Kapsul Rebus memakai `ui_style.gd`
 
-- **Ukuran:** S · **Status:** Review (branch `fix/cooking-time`) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
+- **Ukuran:** S · **Status:** Selesai (PR #8) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
 - **File:** `godot/rebus.gd`
 
 Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px, ekor penunjuk saringan, bar cekung, tab kobalt). Warnanya masih didefinisikan sendiri di `rebus.gd`. Setelah #6 masuk, sudah ada gaya bersama di `ui_style.gd`.
@@ -140,10 +140,10 @@ Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px
 
 ### K-01c · PR waktu rebus ke `gadot-main`
 
-- **Ukuran:** XS · **Status:** Review (PR #8) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
+- **Ukuran:** XS · **Status:** Selesai (PR #8) · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-01b
 
 - [x] PR berisi K-01a dan K-01b, dengan screenshot Rebus sebelum dan sesudah.
-- [ ] PR di-merge ke `gadot-main`.
+- [x] PR di-merge ke `gadot-main`.
 
 ---
 
@@ -159,27 +159,27 @@ Di `improve/kenanga-polish`, kapsul status Rebus sudah bergaya enamel (grid 8 px
 
 ### K-02a · Kertas di baris bawah jadi tombol enamel
 
-- **Ukuran:** S · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-00a
+- **Ukuran:** S · **Status:** Review · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-00a
 
-- [ ] Setiap stasiun berupa pelat enamel timbul (`STYLE.enamel`) dengan ikon dan nama stasiun.
-- [ ] Tidak ada kertas, tali, atau jepitan di baris bawah.
-- [ ] Teks status ("2 antre", "1 kelewat") dihapus dari tombol. Informasinya nanti pindah ke badge (K-03b, K-03c).
-- [ ] Tidak ada tombol yang terpotong di tepi layar. Tinggi area sentuh minimal 48 px.
-- [ ] `tests/layout_geometry.gd` lulus di 16:9 dan 20:9.
+- [x] Setiap stasiun berupa pelat enamel timbul (`STYLE.enamel`) dengan ikon dan nama stasiun.
+- [x] Tidak ada kertas, tali, atau jepitan di baris bawah.
+- [x] Teks status ("2 antre", "1 kelewat") dihapus dari tombol. Informasinya nanti pindah ke badge (K-03b, K-03c). Sampai saat itu, info ini muncul sebagai tooltip saat kursor di atas tombol.
+- [x] Tidak ada tombol yang terpotong di tepi layar. Tinggi area sentuh minimal 48 px.
+- [x] `tests/layout_geometry.gd` lulus di 16:9 dan 20:9.
 
 ### K-02b · Pembeda warna per stasiun
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-02a
+- **Ukuran:** XS · **Status:** Review · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-02a
 
-- [ ] Setiap stasiun punya warna pinggiran atau isi yang berbeda, dan tetap cocok dengan palet `ui_style.gd`.
-- [ ] Teks tetap terbaca di atas warna itu (kontras cukup).
+- [x] Setiap stasiun punya warna pinggiran atau isi yang berbeda, dan tetap cocok dengan palet `ui_style.gd`.
+- [x] Teks tetap terbaca di atas warna itu (kontras cukup).
 
 ### K-02c · Tampilan tombol stasiun aktif
 
-- **Ukuran:** XS · **Status:** Belum diambil · **Diambil oleh:** — · **Bergantung pada:** K-02a
+- **Ukuran:** XS · **Status:** Review · **Diambil oleh:** Rzkykhrllh · **Bergantung pada:** K-02a
 
-- [ ] Stasiun aktif ditandai lewat tampilan tombolnya, misalnya terisi kobalt atau bingkai menyala, bukan teks "kamu di sini".
-- [ ] Bedanya terlihat jelas walaupun tanpa warna (misalnya tombol aktif juga lebih tinggi atau bingkainya lebih tebal).
+- [x] Stasiun aktif ditandai lewat tampilan tombolnya, misalnya terisi kobalt atau bingkai menyala, bukan teks "kamu di sini".
+- [x] Bedanya terlihat jelas walaupun tanpa warna (misalnya tombol aktif juga lebih tinggi atau bingkainya lebih tebal).
 
 ---
 

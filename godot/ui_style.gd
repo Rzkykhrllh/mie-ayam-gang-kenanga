@@ -21,6 +21,13 @@ const WOOD_DARK := Color("#3e2210")
 const STRING := Color("#d9c7a3")
 const PEG := Color("#d6a46a")
 const PAD_LINE := 46.0
+## The dock under the cart: dark slate with a cream enamel trim along the top edge.
+const DOCK := Color("#23272b")
+
+## Each station has its own bright paint colour, taken from what happens there:
+## sunny turmeric for the order, tomato for the pot, lime leaf for the toppings,
+## and sky blue for serving. Dark ink stays readable on all four.
+const STATION_COLORS := [Color("#ffc83d"), Color("#ff7650"), Color("#7fd34e"), Color("#52b8ff")]
 
 const _BALOO := preload("res://assets/fonts/Baloo2-Variable.ttf")
 const _KALAM := preload("res://assets/fonts/Kalam-Bold.ttf")
